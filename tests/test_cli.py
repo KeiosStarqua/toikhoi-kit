@@ -395,3 +395,84 @@ def test_version_fast_path_skips_typer_and_audio_stack():
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "toikhoi-kit 0.1.0"
+
+
+def test_cli_limits_numeric_threads_and_preserves_overrides(monkeypatch):
+    import os
+
+    from toikhoi_kit.cli import _limit_numeric_threads
+
+    for name in (
+        "OMP_NUM_THREADS",
+        "OPENBLAS_NUM_THREADS",
+        "MKL_NUM_THREADS",
+        "NUMEXPR_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "4")
+    _limit_numeric_threads()
+    assert os.environ["OMP_NUM_THREADS"] == "1"
+    assert os.environ["OPENBLAS_NUM_THREADS"] == "4"
+    assert os.environ["MKL_NUM_THREADS"] == "1"
+
+
+def test_package_exports_are_lazy():
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; "
+        "import toikhoi_kit, toikhoi_kit.core, toikhoi_kit.rhythm, "
+        "toikhoi_kit.samples, toikhoi_kit.vocal; "
+        "heavy = ('numpy', 'scipy', 'librosa', 'pydantic', 'soundfile', 'soxr', 'mido'); "
+        "assert not [m for m in heavy if m in sys.modules]"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_domain_help_does_not_import_audio_stack():
+    import subprocess
+    import sys
+
+    domains = (
+        "audio",
+        "dsp",
+        "vocal",
+        "harmony",
+        "rhythm",
+        "midi",
+        "sample",
+        "synth",
+        "arrangement",
+        "mix",
+        "master",
+        "daw",
+        "pipeline",
+        "skill",
+    )
+    code = """
+import sys
+from typer.testing import CliRunner
+from toikhoi_kit.cli import app
+result = CliRunner().invoke(app, [sys.argv[1], "--help"])
+assert result.exit_code == 0, result.output
+heavy = (
+    "numpy", "scipy", "librosa", "soundfile", "soxr", "pyloudnorm", "pedalboard",
+    "music21", "mido", "pretty_midi", "yaml",
+    "toikhoi_kit.analysis", "toikhoi_kit.dsp", "toikhoi_kit.rhythm",
+    "toikhoi_kit.providers", "toikhoi_kit.samples", "toikhoi_kit.mixing",
+    "toikhoi_kit.mastering", "toikhoi_kit.arrangement", "toikhoi_kit.synthesis",
+    "toikhoi_kit.theory", "toikhoi_kit.midi", "toikhoi_kit.daw",
+)
+loaded = [name for name in heavy if name in sys.modules]
+assert not loaded, loaded
+"""
+    for domain in domains:
+        result = subprocess.run(
+            [sys.executable, "-c", code, domain], check=False, capture_output=True, text=True
+        )
+        assert result.returncode == 0, (domain, result.stderr)

@@ -7,7 +7,6 @@ from typing import Annotated, Any
 
 import typer
 
-from ...pipeline import default_stages, load_pipeline_config, run_pipeline
 from ..context import run_command
 from ..errors import CLIError, ExitCode, require_path
 from ..options import ForceOption, InputFile, JsonFlag, OutputFormat
@@ -17,6 +16,8 @@ pipeline_app = typer.Typer(no_args_is_help=True, help="Cached production pipelin
 
 
 def pipeline_validate_impl(config: Path) -> CommandResult:
+    from ...pipeline import load_pipeline_config
+
     require_path(config)
     try:
         cfg = load_pipeline_config(config)
@@ -35,6 +36,8 @@ def pipeline_validate_impl(config: Path) -> CommandResult:
 
 
 def pipeline_plan_impl(config: Path) -> CommandResult:
+    from ...pipeline import default_stages, load_pipeline_config
+
     require_path(config)
     try:
         cfg = load_pipeline_config(config)
@@ -73,6 +76,8 @@ def pipeline_run_impl(
     force: bool = False,
     only: list[str] | None = None,
 ) -> CommandResult:
+    from ...pipeline import run_pipeline
+
     require_path(config)
     try:
         results = run_pipeline(config, workdir=workdir, force=force, only=only)

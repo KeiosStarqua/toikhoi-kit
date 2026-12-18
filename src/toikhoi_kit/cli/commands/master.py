@@ -3,22 +3,17 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from ...core import AudioBuffer
-from ...mastering import (
-    analyze_master,
-    limit_peak,
-    master,
-    normalize_loudness,
-    true_peak_db,
-)
 from ..context import audio_result, load_buffer, run_command, write_buffer
 from ..errors import ExitCode
 from ..options import ForceOption, InputFile, JsonFlag, OutputFormat, OutputOption
 from ..output import CommandResult
+
+if TYPE_CHECKING:
+    from ...core import AudioBuffer
 
 master_app = typer.Typer(no_args_is_help=True, help="Mastering and loudness delivery checks.")
 
@@ -33,6 +28,8 @@ def _analyze_lines(report: dict[str, Any]) -> list[str]:
 
 
 def master_analyze_impl(path: Path, *, check_clipping: bool = False) -> CommandResult:
+    from ...mastering import analyze_master
+
     buf = load_buffer(path)
     report = analyze_master(buf)
     exit_code = int(ExitCode.VALIDATION) if check_clipping and report["clipping"] else 0
@@ -45,6 +42,8 @@ def master_analyze_impl(path: Path, *, check_clipping: bool = False) -> CommandR
 
 
 def master_check_impl(path: Path, ceiling_db: float = -1.0) -> CommandResult:
+    from ...mastering import analyze_master
+
     buf = load_buffer(path)
     report = analyze_master(buf)
     issues: list[dict[str, Any]] = []
@@ -90,6 +89,8 @@ def master_normalize_impl(
     true_peak_limit_db: float | None = None,
     force: bool = False,
 ) -> CommandResult:
+    from ...mastering import master, normalize_loudness, true_peak_db
+
     buf = load_buffer(path)
     if true_peak_limit_db is not None:
         result: AudioBuffer = master(buf, target_lufs=target_lufs, ceiling_db=true_peak_limit_db)
@@ -110,6 +111,8 @@ def master_normalize_impl(
 def master_limit_impl(
     path: Path, out: Path, ceiling_db: float = -1.0, *, force: bool = False
 ) -> CommandResult:
+    from ...mastering import limit_peak, true_peak_db
+
     result = limit_peak(load_buffer(path), ceiling_db=ceiling_db)
     write_buffer(result, out, path, force=force)
     return audio_result(
@@ -131,6 +134,8 @@ def master_render_impl(
     ceiling_db: float = -1.0,
     force: bool = False,
 ) -> CommandResult:
+    from ...mastering import master, true_peak_db
+
     result = master(load_buffer(path), target_lufs=target_lufs, ceiling_db=ceiling_db)
     write_buffer(result, out, path, force=force)
     return audio_result(
