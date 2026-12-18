@@ -50,6 +50,11 @@ _LAZY_COMMANDS: dict[str, _LazyCommand] = {
         "sample_app",
         "Sample library registry, analysis, chopping and AI generation.",
     ),
+    "slip-sound": _LazyCommand(
+        ".commands.slip_sound",
+        "slip_sound_app",
+        "Slip Sound sample library via MCP and OpenCode MCP install.",
+    ),
     "synth": _LazyCommand(
         ".commands.synth", "synth_app", "Synthesis: oscillators, drums and patterns."
     ),

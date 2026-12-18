@@ -72,6 +72,11 @@ tk daw ardour session check v6
 tk daw ardour session copy v6 v7 --name my-song-v7  # optional session name
 tk daw ardour session render v6 --out renders/v6.wav --bits 24 --dry-run
 tk daw ardour track list v6
+tk slip-sound status
+tk slip-sound search kick --category "Drum Chops" --limit 5
+tk slip-sound set-category audio/chops/kick.wav "Drum Chops" --subcategory Kick
+tk slip-sound export audio/chops/kick.wav -o out/kick.wav --sample-rate 48000
+tk slip-sound install --project-dir .   # merges MCP entry into .opencode/opencode.json
 
 # Agent skills
 tk --skills
@@ -104,7 +109,7 @@ deprecated aliases during migration. Commands never overwrite their source audio
 | `midi` | Beat-based `Note`, `MidiClip`, SMF read/write (960 PPQ default) |
 | `rhythm` | `DrumPattern`, deterministic humanize, MIDI export, render, YAML preset library |
 | `synthesis` | ADSR, oscillators, drum one-shots, deterministic pattern rendering |
-| `samples` | Ingest, analyze, chop (bars/equal/transients), validate, JSON `SampleRegistry` |
+| `samples` | Ingest, analyze, chop (bars/equal/transients), validate, JSON `SampleRegistry`, Slip Sound MCP client + OpenCode MCP install |
 | `arrangement` | `Song`/`Section` → DAW-agnostic `ArrangementIR`, YAML, validation, diff |
 | `mixing` | Gain staging, sidechain ducking, gain automation, track mixdown |
 | `mastering` | LUFS, true peak, peak limiting, loudness normalization, QC report |
@@ -138,3 +143,8 @@ uv run tk --help
   heuristics — confirm with listening.
 - `lufs` falls back to RMS dB for clips shorter than 0.4 s or silent audio; mastering is one
   normalize-then-limit pass.
+- `tk slip-sound` talks to the loopback MCP server of a running Slip Sound app (Settings →
+  MCP server on) and reads the per-launch bearer token from the app's `mcp-connection.json`
+  (`~/.config/Slip Sound/` or Rune's `~/.config/slip-sound-rune/`); re-run
+  `tk slip-sound install` after restarting Slip Sound because the token rotates. Export
+  effects map to the Electron app's processing schema.

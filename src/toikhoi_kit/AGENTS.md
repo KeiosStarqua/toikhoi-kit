@@ -71,7 +71,7 @@ from toikhoi_kit.core import (
 | midi | `midi/*` | `Note`, `write_midi`, `read_midi`, `MidiClip` |
 | rhythm | `rhythm/*`, `presets/drums/*` | `DrumPattern`, `load_preset`, `list_presets`, `render_pattern` |
 | synthesis | `synthesis/*` | `adsr`, oscillators, `drum_hit`, `render_drum_pattern` |
-| samples | `samples/*` | `Sample`, `SampleRegistry` |
+| samples | `samples/*` | `Sample`, `SampleRegistry`, `SlipSoundClient`/`SlipSoundConnection`, `load_connection`, `install_opencode_mcp` |
 | arrangement | `arrangement/*` | `Song`, `Section`, `load_song`, `save_song`, `diff_arrangements` |
 | mixing | `mixing/*` | `gain_stage`, `sidechain_duck`, `apply_automation`, `mix_tracks` |
 | mastering | `mastering/*` | `lufs`, `normalize_loudness`, `limit_peak`, `master`, `analyze_master` |
@@ -87,7 +87,7 @@ Layout: `app.py` (root Typer app, version/doctor), `context.py` (error mapping, 
 helpers), `options.py` (shared Annotated options), `output.py` (`CommandResult` envelope/human
 renderer), `errors.py` (`ExitCode`, `CLIError`, path checks), `aliases.py` (hidden deprecated
 commands), and `commands/<domain>.py` per CLI domain (audio, dsp, vocal, harmony, rhythm, midi,
-sample, synth, arrangement, mix, master, daw, pipeline, skill). `cli/__init__.py` exposes the
+sample, synth, arrangement, mix, master, daw, pipeline, skill, slip-sound). `cli/__init__.py` exposes the
 console entry point `main` (`toikhoi_kit.cli:main`) with a no-Typer `--version` fast path and a
 lazy `app` attribute; `app.py` loads domain and alias command modules on first dispatch.
 
@@ -120,6 +120,20 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   skills CLI and forwards `--json` there.
 - Tests patch `toikhoi_kit.cli.output._stdout_is_tty` for the human view; contract tests live in
   `tests/test_cli.py` and `tests/test_cli_domains.py`.
+
+### Slip Sound MCP (`samples/slip_sound.py`, `cli/commands/slip_sound.py`)
+
+- Connection URL and bearer token are read at runtime from the running app's
+  `mcp-connection.json` (Electron or Rune; explicit `--connection`/`SLIP_SOUND_MCP_CONNECTION`
+  overrides). Never hardcode, print or commit the token.
+- The client sends MCP `initialize` (capturing `mcp-session-id` when present), adapts tool
+  arguments from `tools/list` schemas (Electron `query`/`favoriteOnly`/`maxDuration` vs Rune
+  `filename`/`favorite`/`max_duration`, `page`/`pageSize` vs `limit`/`offset`), and parses JSON
+  or SSE responses.
+- `tk slip-sound install` probes the live server, merges `mcp.servers.slip-sound` (`type:
+  remote`) into `.opencode/opencode.json` (or existing `.opencode/opencode.jsonc`), and adds
+  the file to the project's `.gitignore` in git repos. Tokens rotate per app launch, so
+  reinstall after a Slip Sound restart. Tests use `httpx.MockTransport`; no real HTTP.
 
 ### Pipeline caching
 

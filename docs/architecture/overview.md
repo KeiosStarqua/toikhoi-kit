@@ -17,7 +17,7 @@ toikhoi-kit
   midi        Note, MidiClip, SMF read/write
   rhythm      DrumPattern, YAML preset library
   synthesis   ADSR, oscillators, drum hits, deterministic rendering
-  samples     Sample ingest/chop/validation, SampleRegistry
+  samples     Sample ingest/chop/validation, SampleRegistry, Slip Sound MCP client
   arrangement Song/Section -> ArrangementIR (DAW-agnostic)
   mixing      gain staging, sidechain ducking, automation, track mixdown
   mastering   LUFS, true peak, limiting, mastering QC report

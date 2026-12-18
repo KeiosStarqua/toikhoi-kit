@@ -109,6 +109,20 @@ Clip metadata inherits source style/tags/instrument, with `bpm=target_bpm` and `
 for bar chops. `validate()` flags peak above -0.1 dBFS, RMS below -60 dBFS, duration under
 50 ms, non-finite samples, and sample-rate mismatches.
 
+## Slip Sound sample library (MCP)
+
+```sh
+tk slip-sound status                         # running library + connection source
+tk slip-sound search kick --category "Drum Chops" --limit 10
+tk slip-sound set-category <path> "Drum Chops" --subcategory Kick
+tk slip-sound install --project-dir .        # write .opencode/opencode.json (gitignored)
+```
+
+The connection token is read from the running Slip Sound app's `mcp-connection.json`
+(`~/.config/Slip Sound/` or `~/.config/slip-sound-rune/`; override with `--connection` or
+`SLIP_SOUND_MCP_CONNECTION`). Tokens rotate on each app launch: re-run `tk slip-sound install`
+after restarting Slip Sound and never commit the generated `.opencode/opencode.json`.
+
 ## Rules
 
 - Originals stay untouched; write chops to a project `samples/` or `chops/` folder.

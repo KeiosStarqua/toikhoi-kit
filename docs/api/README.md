@@ -27,6 +27,9 @@ from toikhoi_kit.midi import Note, MidiClip, write_midi, read_midi
 from toikhoi_kit.rhythm import DrumPattern, load_preset, list_presets
 from toikhoi_kit.synthesis import adsr, sine, saw, square, noise, synth_note, drum_hit
 from toikhoi_kit.samples import Sample, SampleRegistry
+from toikhoi_kit.samples.slip_sound import (
+    SlipSoundClient, SlipSoundConnection, install_opencode_mcp,
+)
 from toikhoi_kit.arrangement import Song, Section, load_song, save_song, diff_arrangements
 from toikhoi_kit.mixing import gain_stage, sidechain_duck, apply_automation, mix_tracks
 from toikhoi_kit.mastering import lufs, normalize_loudness, limit_peak, master, analyze_master
@@ -46,6 +49,42 @@ them; `tk skill install` installs them into the current project via `bunx skills
 `skills-lock.json`. `--skill`, `--agent`, `--force`, `--runtime`, `--cwd`, `--dry-run`, and
 `--json` are supported. From Python, use `toikhoi_kit.skills.install_command()` or
 `run_install()`. Deprecated `tk skills ...` aliases remain during migration.
+
+## Slip Sound MCP
+
+`tk slip-sound` wraps the local Slip Sound sample-library MCP server. The client finds the
+running app's `mcp-connection.json` (Electron `~/.config/Slip Sound/` or Rune
+`~/.config/slip-sound-rune/`, overridable with `--connection` / `SLIP_SOUND_MCP_CONNECTION`),
+uses its per-launch bearer token, and adapts tool arguments to the Electron or Rune schema.
+
+```sh
+tk slip-sound status | recent | open <folder> | reindex | categories
+tk slip-sound search "kick" --category "Drum Chops" --limit 10 --offset 0
+tk slip-sound uncategorized --page 1 --page-size 25
+tk slip-sound get <path>
+tk slip-sound set-category <path> "Drum Chops" --subcategory Kick
+tk slip-sound clear-category <path>
+tk slip-sound toggle-favorite <path>
+tk slip-sound reveal <path>
+tk slip-sound export <path> -o out.wav --sample-rate 48000 --bit-depth 24 \
+  --start-sec 0 --end-sec 2 --gain-db -3
+tk slip-sound install --project-dir . [--config .opencode/opencode.json] [--dry-run]
+```
+
+`install` verifies the live connection, merges `mcp.servers.slip-sound` as a `remote` entry
+in the project's `.opencode/opencode.json` (or existing `.opencode/opencode.jsonc`) and adds
+that file to `.gitignore` in git repos so the bearer token stays untracked. Tokens rotate on
+each Slip Sound launch; re-run `install` after a restart. The token is never printed and is
+read from the connection file at runtime. `--min-duration-sec` is supported by Rune only.
+
+```python
+from toikhoi_kit.samples import SlipSoundClient, install_opencode_mcp
+
+with SlipSoundClient.connect() as client:
+    hits = client.search("kick", category="Drum Chops", limit=10)
+    client.set_category(hits["results"][0]["path"], "Drum Chops", "Kick")
+    client.export_sound(hits["results"][0]["path"], "out/kick.wav", sample_rate=48000)
+```
 
 ## Examples
 

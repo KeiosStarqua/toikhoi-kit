@@ -80,6 +80,12 @@ tk pipeline run pipeline.yaml --workdir out
 tk daw ardour session inspect v6 --json
 ```
 
+`tk slip-sound` talks to the local Slip Sound sample-library MCP server (`status`, `search`,
+`get`, `categories`, `uncategorized`, `open`, `recent`, `reindex`, `set-category`,
+`clear-category`, `toggle-favorite`, `export`, `reveal`) and `tk slip-sound install` merges
+the remote MCP entry into a project's `.opencode/opencode.json` (gitignored) using the live
+bearer token from the running app; re-run after Slip Sound restarts.
+
 Also available: `tk audio analyze|check|convert|resample|split|concat|fade|spectrogram`,
 `tk synth tone|note|noise|drum-hit`, `tk midi inspect|validate|create`,
 `tk daw ardour track|region|plugin|automation list`, `tk pipeline validate|plan`,
