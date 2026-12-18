@@ -8,9 +8,6 @@ from typing import Annotated, Any
 
 import typer
 
-from ...core import MusicRequest
-from ...providers import LocalProvider, MozartProvider, ProviderError
-from ...samples import Sample, SampleRegistry
 from ..context import run_command
 from ..errors import CLIError, ExitCode, require_path
 from ..options import (
@@ -41,6 +38,8 @@ def sample_add_impl(
     style: str | None = None,
     tags: list[str] | None = None,
 ) -> CommandResult:
+    from ...samples import Sample, SampleRegistry
+
     require_path(path)
     try:
         sample = Sample.ingest(path, instrument=instrument, style=style, tags=tags or [])
@@ -78,6 +77,8 @@ def sample_add_impl(
 
 
 def sample_list_impl(registry: Path = DEFAULT_REGISTRY) -> CommandResult:
+    from ...samples import SampleRegistry
+
     items = SampleRegistry(registry).all()
     human = (
         ["No samples registered."]
@@ -92,6 +93,8 @@ def sample_list_impl(registry: Path = DEFAULT_REGISTRY) -> CommandResult:
 
 
 def sample_inspect_impl(identifier: str, registry: Path = DEFAULT_REGISTRY) -> CommandResult:
+    from ...samples import SampleRegistry
+
     meta = SampleRegistry(registry).get(identifier)
     if meta is None:
         raise CLIError(
@@ -103,6 +106,8 @@ def sample_inspect_impl(identifier: str, registry: Path = DEFAULT_REGISTRY) -> C
 
 
 def sample_analyze_impl(path: Path) -> CommandResult:
+    from ...samples import Sample
+
     require_path(path)
     try:
         analysis = Sample.ingest(path).analyze()
@@ -124,6 +129,8 @@ def sample_search_impl(
     bpm: float | None = None,
     key: str | None = None,
 ) -> CommandResult:
+    from ...samples import SampleRegistry
+
     reg = SampleRegistry(registry)
     results = reg.search(
         instrument=instrument,
@@ -151,6 +158,8 @@ def sample_check_impl(
     all_samples: bool = False,
     registry: Path = DEFAULT_REGISTRY,
 ) -> CommandResult:
+    from ...samples import Sample, SampleRegistry
+
     paths: list[Path] = list(files or [])
     if all_samples:
         try:
@@ -206,6 +215,8 @@ def sample_chop_impl(
     fade_ms: float = 2.0,
     registry: Path | None = None,
 ) -> CommandResult:
+    from ...samples import Sample, SampleRegistry
+
     require_path(path)
     try:
         sample = Sample.ingest(path)
@@ -257,6 +268,9 @@ def sample_generate_impl(
     dry_run: bool = False,
     wait: bool = True,
 ) -> CommandResult:
+    from ...core import MusicRequest
+    from ...providers import LocalProvider, MozartProvider, ProviderError
+
     if prompt is None and prompt_file is not None:
         require_path(prompt_file)
         prompt = prompt_file.read_text(encoding="utf-8").strip()

@@ -11,19 +11,8 @@ from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
-import soundfile as sf
 
 from .timebase import SAMPLE_RATE
-
-try:  # soxr is a declared dependency, but keep an import fallback for minimal installs
-    import soxr
-except ImportError:  # pragma: no cover
-    soxr = None
-
-try:
-    import pyloudnorm as pyln
-except ImportError:  # pragma: no cover
-    pyln = None
 
 
 def _db(value: float) -> float:
@@ -56,6 +45,8 @@ class AudioBuffer:
     @classmethod
     def load(cls, path: str | Path, sr: int | None = None) -> AudioBuffer:
         """Load an audio file as float32. Optionally resample to ``sr``."""
+        import soundfile as sf
+
         data, file_sr = sf.read(str(path), dtype="float32", always_2d=True)
         buf = cls(data.T, file_sr)
         return buf.resample(sr) if sr is not None and sr != file_sr else buf
@@ -113,13 +104,15 @@ class AudioBuffer:
     @property
     def lufs(self) -> float:
         """Integrated loudness (LUFS). Falls back to RMS dB for clips < 0.4 s."""
-        if pyln is None or self.duration < 0.4:
+        if self.duration < 0.4:
             return self.rms_db
         try:
-            meter = pyln.Meter(self.sample_rate)
+            import pyloudnorm
+
+            meter = pyloudnorm.Meter(self.sample_rate)
             value = float(meter.integrated_loudness(self.data.T.astype(np.float64)))
             return value if np.isfinite(value) else self.rms_db
-        except (ValueError, TypeError, ZeroDivisionError, FloatingPointError):
+        except (ImportError, ValueError, TypeError, ZeroDivisionError, FloatingPointError):
             return self.rms_db
 
     @property
@@ -147,6 +140,10 @@ class AudioBuffer:
             raise ValueError("target_sr must be positive")
         if target_sr == self.sample_rate:
             return self.copy()
+        try:  # soxr is a declared dependency, but keep an import fallback for minimal installs
+            import soxr
+        except ImportError:  # pragma: no cover
+            soxr = None
         if soxr is not None:
             out = soxr.resample(self.data.T, self.sample_rate, target_sr, quality="VHQ").T
         else:  # pragma: no cover
@@ -231,6 +228,8 @@ class AudioBuffer:
     # ---- output -------------------------------------------------------
     def save(self, path: str | Path, subtype: str | None = None) -> Path:
         """Write WAV/FLAC (non-destructive: creates parent directories)."""
+        import soundfile as sf
+
         out = Path(path)
         out.parent.mkdir(parents=True, exist_ok=True)
         if subtype is None and out.suffix.lower() == ".wav":

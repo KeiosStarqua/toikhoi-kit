@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-from scipy.signal import butter, sosfilt
 
 from ..core import SAMPLE_RATE, AudioBuffer
 
@@ -54,6 +53,8 @@ def _noise(frames: int, seed: int) -> np.ndarray:
 
 
 def _filter(data: np.ndarray, sr: int, kind: str, cutoff: float, order: int = 2) -> np.ndarray:
+    from scipy.signal import butter, sosfilt
+
     nyq = sr / 2.0
     if nyq <= 0:
         return data

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from ...midi import Note, read_midi, write_midi
 from ..context import load_yaml_json, run_command
 from ..errors import CLIError, ExitCode, require_path
 from ..options import (
@@ -20,6 +19,9 @@ from ..options import (
     OutputOption,
 )
 from ..output import CommandResult
+
+if TYPE_CHECKING:
+    from ...midi import Note
 
 midi_app = typer.Typer(no_args_is_help=True, help="MIDI inspection, validation and creation.")
 
@@ -34,6 +36,8 @@ def _note_dict(note: Note) -> dict[str, Any]:
 
 
 def midi_inspect_impl(path: Path) -> CommandResult:
+    from ...midi import read_midi
+
     require_path(path)
     try:
         clip = read_midi(path)
@@ -65,6 +69,8 @@ def midi_inspect_impl(path: Path) -> CommandResult:
 
 
 def midi_validate_impl(path: Path) -> CommandResult:
+    from ...midi import read_midi
+
     require_path(path)
     issues: list[str] = []
     try:
@@ -111,6 +117,8 @@ def midi_create_impl(
     drum: bool | None = None,
     force: bool = False,
 ) -> CommandResult:
+    from ...midi import Note, write_midi
+
     raw = load_yaml_json(config)
     if not isinstance(raw, dict):
         raise CLIError("MIDI config must be a mapping", ExitCode.VALIDATION)

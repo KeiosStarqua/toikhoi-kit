@@ -379,3 +379,19 @@ def test_deprecated_aliases_keep_old_output_and_failures(tmp_path):
     assert result.exit_code == 0, result.stdout
     generated = json.loads(result.stdout)
     assert {"job_id", "status", "outputs"} <= set(generated)
+
+
+def test_version_fast_path_skips_typer_and_audio_stack():
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; from toikhoi_kit.cli import main; "
+        "sys.argv = ['tk', '--version']; main(); "
+        "assert 'typer' not in sys.modules; assert 'numpy' not in sys.modules"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "toikhoi-kit 0.1.0"

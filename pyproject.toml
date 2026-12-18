@@ -29,7 +29,7 @@ ai = ["torch>=2", "torchcrepe>=0.0.23", "demucs>=4"]
 dev = ["pytest>=8", "hypothesis>=6", "ruff>=0.6", "mypy>=1.11"]
 
 [project.scripts]
-tk = "toikhoi_kit.cli:app"
+tk = "toikhoi_kit.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -49,6 +49,8 @@ target-version = "py312"
 [tool.ruff.lint.per-file-ignores]
 # Typer declares CLI options in function defaults; CLI commands report all errors cleanly.
 "src/toikhoi_kit/cli/__init__.py" = ["B008", "BLE001"]
+# DSP SDK imports are resolved on demand from `_DSP_SDK`; TYPE_CHECKING names exist for lint.
+"src/toikhoi_kit/cli/commands/dsp.py" = ["TC004"]
 # Stage boundaries capture any failure to record it in the manifest.
 "src/toikhoi_kit/pipeline/pipeline.py" = ["BLE001"]
 

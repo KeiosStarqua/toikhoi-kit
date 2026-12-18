@@ -7,8 +7,6 @@ from typing import Annotated, Any
 
 import typer
 
-from ...analysis import analyze, scan_waveforms, waveform_report
-from ...core import AudioBuffer
 from ..context import audio_result, load_buffer, run_command, write_buffer
 from ..errors import CLIError, ExitCode
 from ..options import (
@@ -43,6 +41,8 @@ def audio_inspect_impl(path: Path) -> CommandResult:
 
 
 def audio_analyze_impl(path: Path) -> CommandResult:
+    from ...analysis import analyze
+
     buf = load_buffer(path)
     data = {"path": str(path), **analyze(buf)}
     human = [
@@ -60,6 +60,8 @@ def audio_analyze_impl(path: Path) -> CommandResult:
 
 
 def _check_one(path: Path) -> dict[str, Any]:
+    from ...analysis import waveform_report
+
     buf = load_buffer(path)
     rec = waveform_report(buf)
     flags = list(rec.get("flags") or [])
@@ -127,6 +129,8 @@ def legacy_qc_waveform_impl(
     end8_limit: float = 0.020,
     dc_limit: float = 0.001,
 ) -> CommandResult:
+    from ...analysis import scan_waveforms
+
     report = scan_waveforms(
         paths,
         start_limit=start_limit,
@@ -239,6 +243,8 @@ def audio_split_impl(
         step = max(1, round(float(duration_sec) * buf.sample_rate))
         for start in range(0, buf.frames, step):
             spans.append((start, min(buf.frames, start + step)))
+    from ...core import AudioBuffer
+
     output_dir.mkdir(parents=True, exist_ok=True)
     written: list[str] = []
     for i, (a, b) in enumerate(spans, start=1):
@@ -255,6 +261,8 @@ def audio_split_impl(
 
 def audio_concat_impl(files: list[Path], out: Path, *, force: bool = False) -> CommandResult:
     import numpy as np
+
+    from ...core import AudioBuffer
 
     if not files:
         raise CLIError("provide at least one input audio file", ExitCode.USAGE)

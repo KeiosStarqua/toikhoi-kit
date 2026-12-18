@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
 
-from .pattern import DrumPattern
+if TYPE_CHECKING:
+    from .pattern import DrumPattern
 
 
 def _preset_dir() -> Path:
@@ -31,6 +33,8 @@ def list_presets() -> list[str]:
 
 def load_preset(name: str, bpm: float | None = None, bars: int | None = None) -> DrumPattern:
     """Load a named YAML drum preset, optionally overriding ``bpm`` or ``bars``."""
+    from .pattern import DrumPattern
+
     folder = _preset_dir()
     path = folder / f"{name}.yaml"
     if not path.is_file():

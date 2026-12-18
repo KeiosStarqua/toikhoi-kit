@@ -6,7 +6,6 @@ from pathlib import Path
 
 import typer
 
-from ...vocal import VocalAnalyzer
 from ..context import run_command
 from ..errors import require_path
 from ..options import BpmOption, InputFile, JsonFlag, KeyOption, OutputFormat
@@ -18,6 +17,8 @@ vocal_app.add_typer(detect_app, name="detect")
 
 
 def _analyze_vocal(path: Path, bpm: float | None = None, key: str | None = None):
+    from ...vocal import VocalAnalyzer
+
     require_path(path)
     try:
         return VocalAnalyzer.analyze(str(path), bpm=bpm, key=key)

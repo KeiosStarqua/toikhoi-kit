@@ -7,7 +7,6 @@ from typing import Annotated, Any
 
 import typer
 
-from ...rhythm import list_presets, load_preset
 from ..context import run_command, write_buffer
 from ..errors import CLIError, ExitCode
 from ..options import (
@@ -30,6 +29,8 @@ rhythm_app.add_typer(preset_app, name="preset")
 def _load_pattern(
     preset: str, bpm: float | None, bars: int | None, seed: int, humanize: bool
 ) -> Any:
+    from ...rhythm import list_presets, load_preset
+
     name = preset.replace("-", "_")
     pattern: Any
     try:
@@ -44,6 +45,8 @@ def _load_pattern(
 
 
 def rhythm_preset_list_impl() -> CommandResult:
+    from ...rhythm import list_presets
+
     presets = list_presets()
     return CommandResult(data=presets, human=list(presets))
 

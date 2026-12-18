@@ -87,8 +87,14 @@ Layout: `app.py` (root Typer app, version/doctor), `context.py` (error mapping, 
 helpers), `options.py` (shared Annotated options), `output.py` (`CommandResult` envelope/human
 renderer), `errors.py` (`ExitCode`, `CLIError`, path checks), `aliases.py` (hidden deprecated
 commands), and `commands/<domain>.py` per CLI domain (audio, dsp, vocal, harmony, rhythm, midi,
-sample, synth, arrangement, mix, master, daw, pipeline, skill). `cli/__init__.py` only re-exports
-`app` for the `toikhoi_kit.cli:app` entry point.
+sample, synth, arrangement, mix, master, daw, pipeline, skill). `cli/__init__.py` exposes the
+console entry point `main` (`toikhoi_kit.cli:main`) with a no-Typer `--version` fast path and a
+lazy `app` attribute; `app.py` loads domain and alias command modules on first dispatch.
+
+- Startup contract: `tk --version` imports only `toikhoi_kit.__version__`; `tk --help` and
+  domain `--help` must not import audio/DSP stacks; core package exports, `AudioBuffer` heavy
+  deps (soundfile/soxr/pyloudnorm/scipy) and command SDK imports stay lazy until a command uses
+  them. Add new command modules to `app.py`'s lazy registry instead of importing them eagerly.
 
 - Command shape: `tk <domain> [resource] <action> [arguments] [options]`; domains are nouns,
   actions are verbs, names/flags are `kebab-case`, unit-bearing flags include units

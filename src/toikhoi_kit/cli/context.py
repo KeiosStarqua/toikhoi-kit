@@ -5,15 +5,15 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
-import yaml
 
-from ..core import AudioBuffer
-from ..providers import ProviderError
 from .errors import CLIError, ExitCode, require_path
 from .output import CommandResult, _stdout_is_tty, emit_result, fail, resolve_mode
+
+if TYPE_CHECKING:
+    from ..core import AudioBuffer
 
 
 def _legacy_code(code: int, legacy: bool) -> int:
@@ -49,49 +49,52 @@ def run_command(
             details=exc.details,
             warnings=exc.warnings,
         )
-    except ProviderError as exc:
-        fail(
-            command,
-            str(exc),
-            _legacy_code(ExitCode.PROVIDER, legacy),
-            mode=mode,
-            legacy=legacy,
-            details={"job_id": exc.job_id} if exc.job_id else None,
-        )
-    except (FileNotFoundError, KeyError) as exc:
-        message = str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else str(exc)
-        fail(
-            command,
-            message or type(exc).__name__,
-            _legacy_code(ExitCode.NOT_FOUND, legacy),
-            mode=mode,
-            legacy=legacy,
-        )
-    except (ImportError, ModuleNotFoundError) as exc:
-        fail(
-            command,
-            f"missing dependency: {exc}",
-            _legacy_code(ExitCode.DEPENDENCY, legacy),
-            mode=mode,
-            legacy=legacy,
-        )
-    except ValueError as exc:
-        fail(
-            command,
-            str(exc),
-            _legacy_code(ExitCode.USAGE, legacy),
-            mode=mode,
-            legacy=legacy,
-        )
     except Exception as exc:  # noqa: BLE001
-        message = str(exc) or type(exc).__name__
-        fail(
-            command,
-            message,
-            _legacy_code(ExitCode.ERROR, legacy),
-            mode=mode,
-            legacy=legacy,
-        )
+        from ..providers import ProviderError
+
+        if isinstance(exc, ProviderError):
+            fail(
+                command,
+                str(exc),
+                _legacy_code(ExitCode.PROVIDER, legacy),
+                mode=mode,
+                legacy=legacy,
+                details={"job_id": exc.job_id} if exc.job_id else None,
+            )
+        elif isinstance(exc, (FileNotFoundError, KeyError)):
+            message = str(exc.args[0]) if isinstance(exc, KeyError) and exc.args else str(exc)
+            fail(
+                command,
+                message or type(exc).__name__,
+                _legacy_code(ExitCode.NOT_FOUND, legacy),
+                mode=mode,
+                legacy=legacy,
+            )
+        elif isinstance(exc, (ImportError, ModuleNotFoundError)):
+            fail(
+                command,
+                f"missing dependency: {exc}",
+                _legacy_code(ExitCode.DEPENDENCY, legacy),
+                mode=mode,
+                legacy=legacy,
+            )
+        elif isinstance(exc, ValueError):
+            fail(
+                command,
+                str(exc),
+                _legacy_code(ExitCode.USAGE, legacy),
+                mode=mode,
+                legacy=legacy,
+            )
+        else:
+            message = str(exc) or type(exc).__name__
+            fail(
+                command,
+                message,
+                _legacy_code(ExitCode.ERROR, legacy),
+                mode=mode,
+                legacy=legacy,
+            )
     emit_result(command, result, mode=mode, legacy=legacy)
     code = _legacy_code(result.exit_code, legacy)
     if code:
@@ -100,6 +103,8 @@ def run_command(
 
 def load_buffer(path: Path) -> AudioBuffer:
     """Load an audio buffer, mapping not-found and decode errors to CLI errors."""
+    from ..core import AudioBuffer
+
     require_path(path)
     try:
         return AudioBuffer.load(path)
@@ -152,6 +157,8 @@ def audio_result(
 
 def load_yaml_json(path: Path, *, error_code: int = ExitCode.VALIDATION) -> Any:
     """Read a YAML or JSON file, mapping parse failures to ``error_code``."""
+    import yaml
+
     require_path(path)
     try:
         return yaml.safe_load(path.read_text(encoding="utf-8"))

@@ -4,39 +4,80 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from ...core import AudioBuffer
-from ...dsp import (
-    BandPass,
-    Chain,
-    Chorus,
-    Compressor,
-    Delay,
-    Gain,
-    Gate,
-    HighPass,
-    Limiter,
-    LowPass,
-    Notch,
-    Reverb,
-    Saturator,
-    chorus,
-    compress,
-    delay,
-    gate,
-    highpass,
-    limit,
-    lowpass,
-    pan,
-    pitch_shift,
-    reverb,
-    saturate,
-    stereo_width,
-    time_stretch,
+if TYPE_CHECKING:
+    from ...core import AudioBuffer
+    from ...dsp import (
+        BandPass,
+        Chain,
+        Chorus,
+        Compressor,
+        Delay,
+        Gain,
+        Gate,
+        HighPass,
+        Limiter,
+        LowPass,
+        Notch,
+        Reverb,
+        Saturator,
+        chorus,
+        compress,
+        delay,
+        gate,
+        highpass,
+        limit,
+        lowpass,
+        pan,
+        pitch_shift,
+        reverb,
+        saturate,
+        stereo_width,
+        time_stretch,
+    )
+
+_DSP_SDK = (
+    "BandPass",
+    "Chain",
+    "Chorus",
+    "Compressor",
+    "Delay",
+    "Gain",
+    "Gate",
+    "HighPass",
+    "Limiter",
+    "LowPass",
+    "Notch",
+    "Reverb",
+    "Saturator",
+    "chorus",
+    "compress",
+    "delay",
+    "gate",
+    "highpass",
+    "limit",
+    "lowpass",
+    "pan",
+    "pitch_shift",
+    "reverb",
+    "saturate",
+    "stereo_width",
+    "time_stretch",
 )
+
+
+def _ensure_sdk() -> None:
+    """Import the DSP SDK on demand so `tk dsp --help` stays light."""
+    if all(name in globals() for name in _DSP_SDK):
+        return
+    from ... import dsp as sdk
+
+    globals().update({name: getattr(sdk, name) for name in _DSP_SDK})
+
+
 from ..context import (
     audio_result,
     load_buffer,
@@ -69,6 +110,7 @@ def _process_impl(
     force: bool = False,
     extra: dict[str, Any] | None = None,
 ) -> CommandResult:
+    _ensure_sdk()
     buf = load_buffer(path)
     result = processor(buf)
     write_buffer(result, out, path, force=force)
@@ -460,6 +502,7 @@ _CHAIN_REQUIRED: dict[str, set[str]] = {
 
 
 def _build_effect(item: Any, index: int) -> tuple[Any, dict[str, Any]]:
+    _ensure_sdk()
     where = f"chain[{index}]"
     if not isinstance(item, dict):
         raise TypeError(f"{where} must be a mapping")
@@ -535,6 +578,7 @@ def _build_effect(item: Any, index: int) -> tuple[Any, dict[str, Any]]:
 
 
 def _validate_chain_file(config: Path) -> tuple[bool, list[str], list[Any], list[dict[str, Any]]]:
+    _ensure_sdk()
     require_path(config)
     try:
         raw = load_yaml_json(config)
@@ -609,3 +653,24 @@ def dsp_chain_apply(
         )
 
     run_command("dsp chain apply", impl, fmt=fmt, as_json=as_json)
+
+
+@dsp_app.command("spectrogram", hidden=True)
+def dsp_spectrogram_legacy(
+    path: Annotated[Path, typer.Argument(help="Audio file.")],
+    out: Annotated[Path, typer.Option("--out", "-o", help="Output PNG/SVG path.")],
+    n_fft: Annotated[int, typer.Option("--n-fft")] = 2048,
+    hop: Annotated[int, typer.Option("--hop")] = 512,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Deprecated alias for `tk audio spectrogram`."""
+
+    def impl():
+        from .audio import audio_spectrogram_impl
+
+        result = audio_spectrogram_impl(path, out, n_fft=n_fft, hop_length=hop)
+        result.legacy_data = {"out": str(out)}
+        return result
+
+    run_command("dsp spectrogram", impl, fmt=fmt, as_json=as_json, legacy=True)

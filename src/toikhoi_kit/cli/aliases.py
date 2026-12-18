@@ -7,58 +7,11 @@ from typing import Annotated
 
 import typer
 
-from .commands.arrangement import (
-    arrangement_build_impl,
-    arrangement_diff_impl,
-    arrangement_inspect_impl,
-    arrangement_validate_impl,
-)
-from .commands.audio import (
-    audio_spectrogram_impl,
-    legacy_qc_waveform_impl,
-)
-from .commands.daw import daw_session_check_impl
-from .commands.dsp import dsp_app
-from .commands.master import master_analyze_impl
-from .commands.sample import sample_generate_impl
-from .commands.skill import (
-    _run_install,
-    _run_show,
-    skill_list_impl,
-)
 from .context import run_command
-from .options import BpmOption, JsonFlag, OutputFormat, SeedOption
+from .options import BpmOption, JsonFlag, OutputFormat
 
 
-def register_aliases(app: typer.Typer) -> None:
-    """Register hidden legacy command groups and in-place deprecated aliases."""
-
-    # tk dsp spectrogram -> tk audio spectrogram
-    @dsp_app.command("spectrogram", hidden=True)
-    def dsp_spectrogram_legacy(
-        path: Annotated[Path, typer.Argument(help="Audio file.")],
-        out: Annotated[Path, typer.Option("--out", "-o", help="Output PNG/SVG path.")],
-        n_fft: Annotated[int, typer.Option("--n-fft")] = 2048,
-        hop: Annotated[int, typer.Option("--hop")] = 512,
-        fmt: OutputFormat = None,
-        as_json: JsonFlag = False,
-    ) -> None:
-        """Deprecated alias for `tk audio spectrogram`."""
-
-        def impl():
-            result = audio_spectrogram_impl(path, out, n_fft=n_fft, hop_length=hop)
-            result.legacy_data = {"out": str(out)}
-            return result
-
-        run_command(
-            "dsp spectrogram",
-            impl,
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
-
-    # tk arrange ... -> tk arrangement ...
+def _build_arrange_app() -> typer.Typer:
     arrange_app = typer.Typer(
         no_args_is_help=True, hidden=True, help="Deprecated alias for `tk arrangement`."
     )
@@ -70,13 +23,13 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk arrangement inspect`."""
-        run_command(
-            "arrange inspect",
-            lambda: arrangement_inspect_impl(path),
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
+
+        def impl():
+            from .commands.arrangement import arrangement_inspect_impl
+
+            return arrangement_inspect_impl(path)
+
+        run_command("arrange inspect", impl, fmt=fmt, as_json=as_json, legacy=True)
 
     @arrange_app.command("validate", hidden=True)
     def arrange_validate_legacy(
@@ -85,13 +38,13 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk arrangement validate`."""
-        run_command(
-            "arrange validate",
-            lambda: arrangement_validate_impl(path),
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
+
+        def impl():
+            from .commands.arrangement import arrangement_validate_impl
+
+            return arrangement_validate_impl(path)
+
+        run_command("arrange validate", impl, fmt=fmt, as_json=as_json, legacy=True)
 
     @arrange_app.command("diff", hidden=True)
     def arrange_diff_legacy(
@@ -101,13 +54,13 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk arrangement diff`."""
-        run_command(
-            "arrange diff",
-            lambda: arrangement_diff_impl(a, b),
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
+
+        def impl():
+            from .commands.arrangement import arrangement_diff_impl
+
+            return arrangement_diff_impl(a, b)
+
+        run_command("arrange diff", impl, fmt=fmt, as_json=as_json, legacy=True)
 
     @arrange_app.command("build", hidden=True)
     def arrange_build_legacy(
@@ -117,17 +70,18 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk arrangement build`."""
-        run_command(
-            "arrange build",
-            lambda: arrangement_build_impl(path, out),
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
 
-    app.add_typer(arrange_app, name="arrange", hidden=True)
+        def impl():
+            from .commands.arrangement import arrangement_build_impl
 
-    # tk qc ... -> tk master analyze / audio check / arrangement validate / daw ardour session check
+            return arrangement_build_impl(path, out)
+
+        run_command("arrange build", impl, fmt=fmt, as_json=as_json, legacy=True)
+
+    return arrange_app
+
+
+def _build_qc_app() -> typer.Typer:
     qc_app = typer.Typer(
         no_args_is_help=True, hidden=True, help="Deprecated aliases for quality-control commands."
     )
@@ -139,13 +93,13 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk master analyze` (exits 1 when clipping)."""
-        run_command(
-            "qc audio",
-            lambda: master_analyze_impl(path, check_clipping=True),
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
+
+        def impl():
+            from .commands.master import master_analyze_impl
+
+            return master_analyze_impl(path, check_clipping=True)
+
+        run_command("qc audio", impl, fmt=fmt, as_json=as_json, legacy=True)
 
     @qc_app.command("waveform", hidden=True)
     def qc_waveform_legacy(
@@ -159,20 +113,20 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk audio check`."""
-        run_command(
-            "qc waveform",
-            lambda: legacy_qc_waveform_impl(
+
+        def impl():
+            from .commands.audio import legacy_qc_waveform_impl
+
+            return legacy_qc_waveform_impl(
                 paths,
                 start_limit=start_limit,
                 start8_limit=start8_limit,
                 end_limit=end_limit,
                 end8_limit=end8_limit,
                 dc_limit=dc_limit,
-            ),
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
+            )
+
+        run_command("qc waveform", impl, fmt=fmt, as_json=as_json, legacy=True)
 
     @qc_app.command("arrangement", hidden=True)
     def qc_arrangement_legacy(
@@ -181,13 +135,13 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk arrangement validate`."""
-        run_command(
-            "qc arrangement",
-            lambda: arrangement_validate_impl(path),
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
+
+        def impl():
+            from .commands.arrangement import arrangement_validate_impl
+
+            return arrangement_validate_impl(path)
+
+        run_command("qc arrangement", impl, fmt=fmt, as_json=as_json, legacy=True)
 
     @qc_app.command("session", hidden=True)
     def qc_session_legacy(
@@ -196,17 +150,18 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk daw ardour session check`."""
-        run_command(
-            "qc session",
-            lambda: daw_session_check_impl(path),
-            fmt=fmt,
-            as_json=as_json,
-            legacy=True,
-        )
 
-    app.add_typer(qc_app, name="qc", hidden=True)
+        def impl():
+            from .commands.daw import daw_session_check_impl
 
-    # tk generate sample -> tk sample generate
+            return daw_session_check_impl(path)
+
+        run_command("qc session", impl, fmt=fmt, as_json=as_json, legacy=True)
+
+    return qc_app
+
+
+def _build_generate_app() -> typer.Typer:
     generate_app = typer.Typer(
         no_args_is_help=True, hidden=True, help="Deprecated alias for `tk sample generate`."
     )
@@ -226,9 +181,11 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk sample generate`."""
-        run_command(
-            "generate sample",
-            lambda: sample_generate_impl(
+
+        def impl():
+            from .commands.sample import sample_generate_impl
+
+            return sample_generate_impl(
                 prompt=prompt,
                 provider_name=provider_name,
                 instrument=instrument,
@@ -239,14 +196,14 @@ def register_aliases(app: typer.Typer) -> None:
                 out_dir=out_dir,
                 audio_format=audio_format,
                 dry_run=dry_run,
-            ),
-            as_json=as_json,
-            legacy=True,
-        )
+            )
 
-    app.add_typer(generate_app, name="generate", hidden=True)
+        run_command("generate sample", impl, as_json=as_json, legacy=True)
 
-    # tk skills ... -> tk skill ...
+    return generate_app
+
+
+def _build_skills_app() -> typer.Typer:
     skills_app = typer.Typer(
         no_args_is_help=True, hidden=True, help="Deprecated alias for `tk skill`."
     )
@@ -257,13 +214,21 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: JsonFlag = False,
     ) -> None:
         """Deprecated alias for `tk skill list`."""
-        run_command("skills list", skill_list_impl, fmt=fmt, as_json=as_json, legacy=True)
+
+        def impl():
+            from .commands.skill import skill_list_impl
+
+            return skill_list_impl()
+
+        run_command("skills list", impl, fmt=fmt, as_json=as_json, legacy=True)
 
     @skills_app.command("show", hidden=True)
     def skills_show_legacy(
         name: Annotated[str, typer.Argument(help="Skill name, e.g. toikhoi-kit.")],
     ) -> None:
         """Deprecated alias for `tk skill show`."""
+        from .commands.skill import _run_show
+
         _run_show(name, legacy=True)
 
     @skills_app.command("install", hidden=True)
@@ -277,6 +242,8 @@ def register_aliases(app: typer.Typer) -> None:
         as_json: Annotated[bool, typer.Option("--json")] = False,
     ) -> None:
         """Deprecated alias for `tk skill install`."""
+        from .commands.skill import _run_install
+
         _run_install(
             runtime=runtime,
             skill=skill,
@@ -288,8 +255,15 @@ def register_aliases(app: typer.Typer) -> None:
             legacy=True,
         )
 
-    app.add_typer(skills_app, name="skills", hidden=True)
+    return skills_app
 
 
-# Keep SeedOption available for alias commands that need deterministic seeds.
-_ = SeedOption
+def get_alias_app(name: str) -> typer.Typer:
+    """Build one hidden legacy alias group on demand."""
+    builders = {
+        "arrange": _build_arrange_app,
+        "qc": _build_qc_app,
+        "generate": _build_generate_app,
+        "skills": _build_skills_app,
+    }
+    return builders[name]()

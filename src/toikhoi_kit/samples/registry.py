@@ -6,10 +6,12 @@ import json
 import os
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..core import SampleMetadata
-from .sample import Sample
+
+if TYPE_CHECKING:
+    from .sample import Sample
 
 
 def _flatten(value: Any) -> list[str]:
@@ -52,6 +54,8 @@ class SampleRegistry:
         self, sample: Sample | SampleMetadata, *, overwrite: bool = False
     ) -> SampleMetadata:
         """Add a sample's metadata; updates ``path`` from ``Sample.path`` when set."""
+        from .sample import Sample
+
         if isinstance(sample, Sample):
             metadata = sample.metadata.model_copy(deep=True)
             if sample.path is not None:

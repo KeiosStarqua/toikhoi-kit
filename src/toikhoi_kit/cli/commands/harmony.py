@@ -7,9 +7,6 @@ from typing import Annotated, Any
 
 import typer
 
-from ...midi import Note, write_midi
-from ...theory import HarmonyEngine, analyze_melody, parse_chord
-from ...theory.chords import QUALITY_INTERVALS, QUALITY_SUFFIX
 from ..context import load_yaml_json, run_command
 from ..errors import CLIError, ExitCode, parse_csv, require_path
 from ..options import (
@@ -40,6 +37,8 @@ def harmony_validate_impl(
     key: str | None = None,
     bpm: float = 120.0,
 ) -> CommandResult:
+    from ...theory import HarmonyEngine
+
     chord_list: list[str] = []
     file_key: str | None = None
     if file is not None:
@@ -96,6 +95,8 @@ def harmony_validate_impl(
 def harmony_suggest_impl(
     key: str = "C major", bars: int = 4, progression: str | None = None
 ) -> CommandResult:
+    from ...theory import HarmonyEngine
+
     engine = HarmonyEngine(key=key)
     tokens = parse_csv(progression) if progression else None
     chords = engine.suggest_chords(bars=bars, progression=tokens)
@@ -112,6 +113,8 @@ def harmony_transpose_impl(
     to_key: str | None = None,
     semitones: int | None = None,
 ) -> CommandResult:
+    from ...theory import HarmonyEngine
+
     chord_list = parse_csv(chords)
     if not chord_list:
         raise CLIError("provide --chords 'C, G, Am, F'", ExitCode.USAGE)
@@ -138,6 +141,8 @@ def harmony_transpose_impl(
 
 
 def harmony_chord_inspect_impl(symbol: str) -> CommandResult:
+    from ...theory import parse_chord
+
     chord = parse_chord(symbol)
     data = {
         "symbol": chord.symbol,
@@ -153,6 +158,8 @@ def harmony_chord_inspect_impl(symbol: str) -> CommandResult:
 
 
 def harmony_chord_list_impl() -> CommandResult:
+    from ...theory.chords import QUALITY_INTERVALS, QUALITY_SUFFIX
+
     data = [
         {
             "quality": quality,
@@ -176,6 +183,9 @@ def harmony_voicing_generate_impl(
     out: Path | None = None,
     bpm: float = 120.0,
 ) -> CommandResult:
+    from ...midi import Note, write_midi
+    from ...theory import HarmonyEngine, parse_chord
+
     engine = HarmonyEngine(bpm=bpm)
     pitches = engine.generate_voicings(chord, inversion=inversion, octave=octave)
     parsed = parse_chord(chord)
@@ -204,6 +214,8 @@ def harmony_voicing_generate_impl(
 
 
 def harmony_melody_analyze_impl(path: Path, key: str = "C major") -> CommandResult:
+    from ...theory import analyze_melody
+
     require_path(path)
     analysis = analyze_melody(str(path), key=key)
     notes = [
@@ -246,6 +258,9 @@ def harmony_bassline_generate_impl(
     pattern: str = "roots",
     out: Path | None = None,
 ) -> CommandResult:
+    from ...midi import write_midi
+    from ...theory import HarmonyEngine
+
     engine = HarmonyEngine(key=key, bpm=bpm)
     tokens = parse_csv(progression) if progression else None
     if tokens is None:

@@ -7,35 +7,162 @@ import importlib.util
 import os
 import shutil
 import sys
+from dataclasses import dataclass
 from typing import Any
 
 import typer
+from typer.main import get_group as _get_typer_group
 
 from .. import __version__
-from ..skills import skills_text
-from .aliases import register_aliases
-from .commands.arrangement import arrangement_app
-from .commands.audio import audio_app
-from .commands.daw import daw_app
-from .commands.dsp import dsp_app
-from .commands.harmony import harmony_app
-from .commands.master import master_app
-from .commands.midi import midi_app
-from .commands.mix import mix_app
-from .commands.pipeline import pipeline_app
-from .commands.rhythm import rhythm_app
-from .commands.sample import sample_app
-from .commands.skill import skill_app
-from .commands.synth import synth_app
-from .commands.vocal import vocal_app
-from .context import run_command
 from .errors import ExitCode
 from .options import JsonFlag, NoInputFlag, OutputFormat, QuietFlag, VerboseFlag
-from .output import CommandResult, fail, resolve_mode
+
+
+@dataclass(frozen=True)
+class _LazyCommand:
+    module: str
+    attr: str
+    help: str
+    hidden: bool = False
+    factory: bool = False
+
+
+# Domains load on first dispatch so --help and light commands skip the audio stack.
+_LAZY_COMMANDS: dict[str, _LazyCommand] = {
+    "audio": _LazyCommand(
+        ".commands.audio",
+        "audio_app",
+        "Audio inspection, analysis, editing and spectrogram rendering.",
+    ),
+    "dsp": _LazyCommand(
+        ".commands.dsp",
+        "dsp_app",
+        "DSP effects, chains, filters, dynamics and spectral rendering.",
+    ),
+    "vocal": _LazyCommand(".commands.vocal", "vocal_app", "Vocal analysis and region detection."),
+    "harmony": _LazyCommand(
+        ".commands.harmony", "harmony_app", "Harmony, chords, progressions and basslines."
+    ),
+    "rhythm": _LazyCommand(".commands.rhythm", "rhythm_app", "Rhythm, drum patterns and presets."),
+    "midi": _LazyCommand(".commands.midi", "midi_app", "MIDI inspection, validation and creation."),
+    "sample": _LazyCommand(
+        ".commands.sample",
+        "sample_app",
+        "Sample library registry, analysis, chopping and AI generation.",
+    ),
+    "synth": _LazyCommand(
+        ".commands.synth", "synth_app", "Synthesis: oscillators, drums and patterns."
+    ),
+    "arrangement": _LazyCommand(
+        ".commands.arrangement", "arrangement_app", "Arrangement inspection and editing."
+    ),
+    "mix": _LazyCommand(
+        ".commands.mix", "mix_app", "Mixing: gain staging, automation, renders and sidechain."
+    ),
+    "master": _LazyCommand(
+        ".commands.master",
+        "master_app",
+        "Mastering: loudness, limiting, peak control and analysis.",
+    ),
+    "daw": _LazyCommand(".commands.daw", "daw_app", "DAW adapters."),
+    "pipeline": _LazyCommand(
+        ".commands.pipeline", "pipeline_app", "Pipeline validation, planning and execution."
+    ),
+    "skill": _LazyCommand(".commands.skill", "skill_app", "Agent skills bundled with toikhoi-kit."),
+    "arrange": _LazyCommand(
+        ".aliases",
+        "get_alias_app",
+        "Deprecated alias for `tk arrangement`.",
+        hidden=True,
+        factory=True,
+    ),
+    "qc": _LazyCommand(
+        ".aliases",
+        "get_alias_app",
+        "Deprecated aliases for quality-control commands.",
+        hidden=True,
+        factory=True,
+    ),
+    "generate": _LazyCommand(
+        ".aliases",
+        "get_alias_app",
+        "Deprecated alias for `tk sample generate`.",
+        hidden=True,
+        factory=True,
+    ),
+    "skills": _LazyCommand(
+        ".aliases",
+        "get_alias_app",
+        "Deprecated alias for `tk skill`.",
+        hidden=True,
+        factory=True,
+    ),
+}
+
+
+def _load_lazy_app(name: str) -> Any:
+    spec = _LAZY_COMMANDS[name]
+    module = importlib.import_module(spec.module, __package__)
+    target = getattr(module, spec.attr)
+    return target(name) if spec.factory else target
+
+
+class _LazyGroup(typer.core.TyperGroup):
+    """Top-level Typer group that imports domain command modules on demand."""
+
+    def list_commands(self, ctx: Any) -> list[str]:
+        names = super().list_commands(ctx)
+        names.extend(
+            name
+            for name, spec in _LAZY_COMMANDS.items()
+            if not spec.hidden and name not in self.commands
+        )
+        return names
+
+    def get_command(self, ctx: Any, cmd_name: str) -> Any:
+        command = self.commands.get(cmd_name)
+        if command is not None:
+            return command
+        spec = _LAZY_COMMANDS.get(cmd_name)
+        if spec is None:
+            return None
+        command = _get_typer_group(_load_lazy_app(cmd_name))
+        command.name = cmd_name
+        command.hidden = spec.hidden
+        self.commands[cmd_name] = command
+        return command
+
+    def format_commands(self, ctx: Any, formatter: Any) -> None:
+        entries: list[tuple[str, Any]] = []
+        for name in self.list_commands(ctx):
+            command = self.commands.get(name)
+            if command is not None:
+                if command.hidden:
+                    continue
+                entries.append((name, command))
+            else:
+                entries.append((name, None))
+        if not entries:
+            return
+        limit = formatter.width - 6 - max(len(name) for name, _ in entries)
+        rows = [
+            (
+                name,
+                command.get_short_help_str(limit)
+                if command is not None
+                else _LAZY_COMMANDS[name].help,
+            )
+            for name, command in entries
+        ]
+        with formatter.section("Commands"):
+            formatter.write_dl(rows)
+
 
 app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
+    cls=_LazyGroup,
+    rich_markup_mode=None,
     help="toikhoi-kit — Music Production SDK CLI.",
 )
 
@@ -48,6 +175,9 @@ def _version_callback(value: bool) -> None:
 
 def _skills_callback(value: bool) -> None:
     if value:
+        from ..skills import skills_text
+        from .output import fail, resolve_mode
+
         try:
             typer.echo(skills_text())
         except ValueError as exc:
@@ -86,6 +216,9 @@ def version_command(
     as_json: JsonFlag = False,
 ) -> None:
     """Show the SDK version (JSON envelope in machine mode)."""
+    from .context import run_command
+    from .output import CommandResult
+
     run_command(
         "version",
         lambda: CommandResult(
@@ -112,7 +245,9 @@ def _check_spec(name: str) -> bool:
         return False
 
 
-def doctor_impl() -> CommandResult:
+def doctor_impl() -> Any:
+    from .output import CommandResult
+
     checks: list[dict[str, Any]] = []
 
     def add(name: str, ok: bool, *, required: bool, detail: str) -> None:
@@ -180,25 +315,9 @@ def doctor(
     as_json: JsonFlag = False,
 ) -> None:
     """Check Python, core dependencies, optional tools and provider configuration."""
+    from .context import run_command
+
     run_command("doctor", doctor_impl, fmt=fmt, as_json=as_json)
-
-
-app.add_typer(audio_app, name="audio")
-app.add_typer(dsp_app, name="dsp")
-app.add_typer(vocal_app, name="vocal")
-app.add_typer(harmony_app, name="harmony")
-app.add_typer(rhythm_app, name="rhythm")
-app.add_typer(midi_app, name="midi")
-app.add_typer(sample_app, name="sample")
-app.add_typer(synth_app, name="synth")
-app.add_typer(arrangement_app, name="arrangement")
-app.add_typer(mix_app, name="mix")
-app.add_typer(master_app, name="master")
-app.add_typer(daw_app, name="daw")
-app.add_typer(pipeline_app, name="pipeline")
-app.add_typer(skill_app, name="skill")
-
-register_aliases(app)
 
 
 if __name__ == "__main__":  # pragma: no cover
