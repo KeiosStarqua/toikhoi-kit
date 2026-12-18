@@ -94,7 +94,11 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
 - Startup contract: `tk --version` imports only `toikhoi_kit.__version__`; `tk --help` and
   domain `--help` must not import audio/DSP stacks; core package exports, `AudioBuffer` heavy
   deps (soundfile/soxr/pyloudnorm/scipy) and command SDK imports stay lazy until a command uses
-  them. Add new command modules to `app.py`'s lazy registry instead of importing them eagerly.
+  them. Add new command modules to `app.py`'s lazy registry instead of importing them eagerly;
+  keep SDK imports inside command/implementation bodies (or `TYPE_CHECKING`) so domain `--help`
+  stays light. `cli.main` defaults `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`,
+  `MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` to `1` with
+  `os.environ.setdefault` before importing numerical libraries; user env values override.
 
 - Command shape: `tk <domain> [resource] <action> [arguments] [options]`; domains are nouns,
   actions are verbs, names/flags are `kebab-case`, unit-bearing flags include units
@@ -151,6 +155,8 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 - `uv run ruff check src tests`
 - `uv run ruff format --check src tests`
 - `uv run mypy src/toikhoi_kit`
+- `uv run python benchmarks/benchmark_cli.py --check` (startup latency/RSS targets)
+- `uv run python benchmarks/benchmark_dsp.py` (DSP throughput in x realtime)
 
 ## Child DOX Index
 
