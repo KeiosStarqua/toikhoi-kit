@@ -32,6 +32,17 @@ tk vocal detect intensity vocal.wav
 tk vocal alignment analyze vocal.wav --bpm 108
 tk vocal alignment offset vocal.wav --bpm 108
 tk vocal alignment drift vocal.wav --bpm 108
+tk vocal alignment plan vocal.wav --bpm 108 --preset indie-pop -o alignment.json
+tk vocal alignment apply vocal.wav --plan alignment.json -o vocal-aligned.wav
+tk vocal alignment check vocal-aligned.wav --bpm 108
+tk vocal alignment fit-grid vocal.wav --json
+tk daw ardour grid inspect v1 --json
+tk daw ardour track alignment analyze v1 Vocal --json
+tk daw ardour track alignment plan v1 Vocal --preset indie-pop -o alignment.json
+tk daw ardour track alignment apply v1 Vocal --plan alignment.json --dry-run
+tk daw ardour track alignment apply v1 Vocal --plan alignment.json --backup
+tk daw ardour track alignment check v1 Vocal --json
+tk daw ardour track alignment restore v1 Vocal --json
 tk harmony validate chords.yaml
 tk harmony suggest --key "C major" --bars 4
 tk harmony chord inspect Dbmaj7
@@ -150,7 +161,8 @@ commands and `SampleRegistry` remain supported.
 | `audio` | Buffer load/save/mix helpers |
 | `dsp` | Filters, dynamics, envelopes, spatial, effects, time/pitch, detection, `Chain` |
 | `analysis` | Tempo/beats, onsets, energy/spectral curves, key estimate, summary report |
-| `vocal` | `VocalAnalyzer` → pitch contour, phrases, breath, silence, intensity regions; `vocal.alignment` → onset detection, grid phase, drift diagnosis and report |
+| `vocal` | `VocalAnalyzer` → pitch contour, phrases, breath, silence, intensity regions; `vocal.alignment` → onsets/anchors, matching, downbeat/fit-grid, plans, pitch-preserving warp, QC |
+| `daw/ardour` | Session inspect/render/copy, real tempo/meter grid reader, transaction-safe vocal alignment analyze/plan/apply/check/restore |
 | `theory` | `HarmonyEngine`: chord parse/validate/suggest, melody analysis, bassline, voicings |
 | `midi` | Beat-based `Note`, `MidiClip`, SMF read/write (960 PPQ default) |
 | `rhythm` | `DrumPattern`, deterministic humanize, MIDI export, render, YAML preset library |

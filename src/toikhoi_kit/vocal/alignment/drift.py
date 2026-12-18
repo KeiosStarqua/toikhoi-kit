@@ -153,6 +153,68 @@ def estimate_timing(
         raise ValueError("inlier_tolerance_sec must be positive")
     weights = _normalized_weights(confidence, arr.size)
     targets = nearest_grid_times(arr, bpm, subdivision, phase_seconds)
+    return _fit_timing(
+        arr,
+        targets,
+        weights,
+        seed=seed,
+        iterations=iterations,
+        inlier_tolerance_sec=inlier_tolerance_sec,
+        global_offset_threshold_sec=global_offset_threshold_sec,
+        drift_threshold_sec=drift_threshold_sec,
+        local_p95_threshold_sec=local_p95_threshold_sec,
+    )
+
+
+def estimate_timing_from_targets(
+    onsets: np.ndarray | list[float],
+    targets: np.ndarray | list[float],
+    *,
+    confidence: np.ndarray | list[float] | None = None,
+    seed: int = 0,
+    iterations: int = 200,
+    inlier_tolerance_sec: float = 0.035,
+    global_offset_threshold_sec: float = 0.02,
+    drift_threshold_sec: float = 0.025,
+    local_p95_threshold_sec: float = 0.04,
+) -> TimingAnalysis:
+    """Robustly fit global offset / drift for onsets already paired with grid targets."""
+    arr = np.asarray(onsets, dtype=np.float64).reshape(-1)
+    target_arr = np.asarray(targets, dtype=np.float64).reshape(-1)
+    if arr.size == 0:
+        raise ValueError("No vocal onsets detected")
+    if not np.all(np.isfinite(arr)) or not np.all(np.isfinite(target_arr)):
+        raise ValueError("onsets and targets must be finite")
+    if arr.size != target_arr.size:
+        raise ValueError("onsets and targets length must match")
+    if inlier_tolerance_sec <= 0.0:
+        raise ValueError("inlier_tolerance_sec must be positive")
+    weights = _normalized_weights(confidence, arr.size)
+    return _fit_timing(
+        arr,
+        target_arr,
+        weights,
+        seed=seed,
+        iterations=iterations,
+        inlier_tolerance_sec=inlier_tolerance_sec,
+        global_offset_threshold_sec=global_offset_threshold_sec,
+        drift_threshold_sec=drift_threshold_sec,
+        local_p95_threshold_sec=local_p95_threshold_sec,
+    )
+
+
+def _fit_timing(
+    arr: np.ndarray,
+    targets: np.ndarray,
+    weights: np.ndarray,
+    *,
+    seed: int,
+    iterations: int,
+    inlier_tolerance_sec: float,
+    global_offset_threshold_sec: float,
+    drift_threshold_sec: float,
+    local_p95_threshold_sec: float,
+) -> TimingAnalysis:
     errors = arr - targets
     # error(t) = onset - target = rate * t + intercept
     rate, intercept, inliers = _ransac_line(

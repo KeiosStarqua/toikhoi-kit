@@ -27,10 +27,17 @@ plugin_app = typer.Typer(no_args_is_help=True, help="Ardour plugin commands.")
 plugin_path_app = typer.Typer(no_args_is_help=True, help="Ardour plugin scan path commands.")
 automation_app = typer.Typer(no_args_is_help=True, help="Ardour automation commands.")
 project_app = typer.Typer(no_args_is_help=True, help="Registered Ardour projects.")
+grid_app = typer.Typer(no_args_is_help=True, help="Ardour tempo/meter grid commands.")
+track_alignment_app = typer.Typer(
+    no_args_is_help=True,
+    help="DAW-aware vocal beat alignment: analyze, plan, apply, check, restore, run.",
+)
 
 daw_app.add_typer(ardour_app, name="ardour")
 ardour_app.add_typer(session_app, name="session")
 ardour_app.add_typer(track_app, name="track")
+ardour_app.add_typer(grid_app, name="grid")
+track_app.add_typer(track_alignment_app, name="alignment")
 ardour_app.add_typer(region_app, name="region")
 ardour_app.add_typer(plugin_app, name="plugin")
 plugin_app.add_typer(plugin_path_app, name="path")
@@ -405,6 +412,332 @@ def daw_automation_list_impl(path: Path, track: str, parameter: str = "gain") ->
     return CommandResult(data=data, human=human)
 
 
+def _alignment_translate(fn: Any) -> Any:
+    try:
+        return fn()
+    except CLIError:
+        raise
+    except FileNotFoundError as exc:
+        raise CLIError(str(exc), ExitCode.NOT_FOUND) from exc
+    except KeyError as exc:
+        message = str(exc.args[0]) if exc.args else str(exc)
+        raise CLIError(message, ExitCode.NOT_FOUND) from exc
+    except ValueError as exc:
+        raise CLIError(str(exc), ExitCode.USAGE) from exc
+
+
+def daw_grid_inspect_impl(
+    path: Path,
+    *,
+    subdivision: int = 16,
+    start_sec: float | None = None,
+    end_sec: float | None = None,
+) -> CommandResult:
+    sdk = _ardour()
+    session = _open_session(path)
+    data = _alignment_translate(
+        lambda: sdk.inspect_grid(
+            session,
+            subdivision=subdivision,
+            start_sec=start_sec,
+            end_sec=end_sec,
+        )
+    )
+    human = [
+        (
+            f"bpm: {data['bpm']}  time_signature: {data['time_signature']}  "
+            f"subdivision: 1/{data['subdivision']}  step: {data['grid_step_seconds']}"
+        ),
+        (
+            f"tempo_segments: {len(data['tempo_segments'])}  "
+            f"grid_points: {data['grid_points']}  origin: {data['origin_seconds']}s"
+        ),
+    ]
+    return CommandResult(data=data, human=human)
+
+
+def daw_track_alignment_analyze_impl(
+    path: Path,
+    track: str,
+    *,
+    subdivision: int = 16,
+    preset: str | None = None,
+) -> CommandResult:
+    from ...vocal.alignment import config_from_options
+
+    sdk = _ardour()
+    session = _open_session(path)
+    cfg = config_from_options(preset=preset, subdivision=subdivision)
+    data = _alignment_translate(lambda: sdk.analyze_track_alignment(session, track, config=cfg))
+    metrics = data["timing"]["metrics"]
+    human = [
+        (
+            f"track: {track}  strategy: {data['strategy']}  diagnosis: {data['diagnosis']}  "
+            f"confidence: {data['confidence']:.2f}"
+        ),
+        (
+            f"anchors: {data['anchor_count']}  matches: {len(data['matches'])}  "
+            f"median: {metrics['median_absolute_ms']:.2f} ms  "
+            f"p95: {metrics['p95_absolute_ms']:.2f} ms"
+        ),
+    ]
+    human.extend(f"warning: {warning}" for warning in data.get("warnings") or [])
+    return CommandResult(data=data, human=human, warnings=list(data.get("warnings") or []))
+
+
+def daw_track_alignment_plan_impl(
+    path: Path,
+    track: str,
+    *,
+    preset: str | None = None,
+    strength: float | None = None,
+    subdivision: int = 16,
+    mode: str = "adaptive",
+    output: Path | None = None,
+    preserve_pitch: bool = True,
+) -> CommandResult:
+    from ...daw.ardour.transaction import alignment_root
+    from ...vocal.alignment import (
+        config_from_options,
+        create_alignment_plan,
+        save_plan,
+    )
+
+    sdk = _ardour()
+    session = _open_session(path)
+    cfg = config_from_options(
+        preset=preset,
+        strength=strength,
+        subdivision=subdivision,
+        preserve_pitch=preserve_pitch,
+    )
+    analysis = _alignment_translate(lambda: sdk.analyze_track_alignment(session, track, config=cfg))
+    plan = _alignment_translate(lambda: create_alignment_plan(analysis, config=cfg, mode=mode))
+    if output is None:
+        target = alignment_root(session) / "plans" / f"{plan['plan_id']}.json"
+    else:
+        target = output
+    target = _alignment_translate(lambda: save_plan(plan, target))
+    data = dict(plan)
+    data["plan_file"] = str(target)
+    human = [
+        (
+            f"plan: {plan['plan_id']}  strategy: {plan['strategy']}  "
+            f"confidence: {plan['confidence']:.2f}"
+        ),
+        f"operations: {len(plan['operations'])}  file: {target}",
+    ]
+    if plan["safety"]["requires_manual_review"]:
+        human.append("manual review required: this plan will not be applied automatically")
+    for warning in plan.get("warnings") or []:
+        human.append(f"warning: {warning}")
+    return CommandResult(
+        data=data,
+        human=human,
+        warnings=list(plan.get("warnings") or []),
+        artifacts=[str(target)],
+    )
+
+
+def daw_track_alignment_apply_impl(
+    path: Path,
+    track: str,
+    plan_path: Path,
+    *,
+    dry_run: bool = False,
+    backup: bool = True,
+) -> CommandResult:
+    from ...vocal.alignment import load_plan
+
+    if not backup:
+        raise CLIError("backup is mandatory for alignment apply", ExitCode.USAGE)
+    sdk = _ardour()
+    session = _open_session(path)
+    require_path(plan_path, label="alignment plan")
+    plan = _alignment_translate(lambda: load_plan(plan_path))
+    result = _alignment_translate(
+        lambda: sdk.apply_track_alignment(session, track, plan, dry_run=dry_run)
+    )
+    if dry_run:
+        human = [
+            (
+                f"dry-run: plan {plan.get('plan_id')} is valid for {track} "
+                f"({len(result['operations'])} operation(s)); no changes written"
+            )
+        ]
+        return CommandResult(data=result, human=human)
+    human = [
+        (
+            f"applied: {result['transaction_id']}  strategy: {result.get('strategy')}  "
+            f"backup: {result['backup_id']}  files: {len(result['created_files'])}"
+        )
+    ]
+    return CommandResult(
+        data=result,
+        human=human,
+        artifacts=list(result.get("created_files") or []),
+    )
+
+
+def daw_track_alignment_check_impl(
+    path: Path,
+    track: str,
+    *,
+    subdivision: int = 16,
+    max_median_ms: float = 25.0,
+    max_p95_ms: float = 60.0,
+    max_pitch_cents: float = 10.0,
+    min_stretch_ratio: float = 0.90,
+    max_stretch_ratio: float = 1.10,
+    max_boundary_clicks: int = 0,
+) -> CommandResult:
+    sdk = _ardour()
+    session = _open_session(path)
+    data = _alignment_translate(
+        lambda: sdk.check_track_alignment(
+            session,
+            track,
+            subdivision=subdivision,
+            max_median_ms=max_median_ms,
+            max_p95_ms=max_p95_ms,
+            max_pitch_cents=max_pitch_cents,
+            min_stretch_ratio=min_stretch_ratio,
+            max_stretch_ratio=max_stretch_ratio,
+            max_boundary_clicks=max_boundary_clicks,
+        )
+    )
+    metrics = data["metrics"]
+    human = [
+        (
+            f"{'PASS' if data['passed'] else 'FAIL'}  track: {track}  "
+            f"median={metrics['median_absolute_ms']:.2f} ms  "
+            f"p95={metrics['p95_absolute_ms']:.2f} ms  "
+            f"clipping={metrics['clipping_samples']}  "
+            f"clicks={len(metrics['boundary_clicks'])}"
+        )
+    ]
+    human.extend(f"  - {issue['message']}" for issue in data["issues"])
+    human.extend(f"warning: {warning}" for warning in data.get("warnings") or [])
+    return CommandResult(
+        data=data,
+        human=human,
+        warnings=[issue["message"] for issue in data["issues"]],
+        status="ok" if data["passed"] else "failed",
+        exit_code=0 if data["passed"] else int(ExitCode.VALIDATION),
+    )
+
+
+def daw_track_alignment_restore_impl(
+    path: Path,
+    track: str | None = None,
+    *,
+    backup_id: str | None = None,
+) -> CommandResult:
+    from ...daw.ardour.transaction import restore_alignment_backup
+
+    del track
+    session = _open_session(path)
+    data = _alignment_translate(lambda: restore_alignment_backup(session, backup_id=backup_id))
+    human = [
+        (
+            f"restored backup {data['backup_id']} -> {data['session_file']} "
+            f"(kept {len(data.get('kept_audio_files') or [])} aligned audio file(s))"
+        )
+    ]
+    return CommandResult(data=data, human=human)
+
+
+def daw_track_alignment_fit_grid_impl(
+    path: Path,
+    track: str,
+    *,
+    bpm: float | None = None,
+    meter: int = 4,
+    preset: str | None = None,
+    subdivision: int = 16,
+) -> CommandResult:
+    from ...vocal.alignment import config_from_options
+
+    sdk = _ardour()
+    session = _open_session(path)
+    cfg = config_from_options(preset=preset, subdivision=subdivision)
+    data = _alignment_translate(
+        lambda: sdk.fit_track_grid(session, track, bpm=bpm, meter=meter, config=cfg)
+    )
+    human = [
+        (
+            f"track: {track}  bpm: {data.get('bpm')}  confidence: {data.get('confidence', 0.0):.2f}  "
+            f"ambiguous: {data.get('ambiguous')}  action: {data.get('recommended_action')}"
+        ),
+    ]
+    for candidate in (data.get("downbeat_candidates") or [])[:3]:
+        human.append(f"  downbeat {candidate['time_sec']:.3f}s  score={candidate['score']:.2f}")
+    return CommandResult(data=data, human=human, warnings=list(data.get("warnings") or []))
+
+
+def daw_track_alignment_run_impl(
+    path: Path,
+    track: str,
+    *,
+    preset: str | None = None,
+    strength: float | None = None,
+    subdivision: int = 16,
+    mode: str = "adaptive",
+    preserve_pitch: bool = True,
+    apply: bool = False,
+    max_median_ms: float = 25.0,
+    max_p95_ms: float = 60.0,
+    max_pitch_cents: float = 10.0,
+    min_stretch_ratio: float = 0.90,
+    max_stretch_ratio: float = 1.10,
+) -> CommandResult:
+    sdk = _ardour()
+    session = _open_session(path)
+    data = _alignment_translate(
+        lambda: sdk.run_track_alignment(
+            session,
+            track,
+            preset=preset,
+            strength=strength,
+            subdivision=subdivision,
+            mode=mode,
+            preserve_pitch=preserve_pitch,
+            apply=apply,
+            check_thresholds={
+                "max_median_ms": max_median_ms,
+                "max_p95_ms": max_p95_ms,
+                "max_pitch_cents": max_pitch_cents,
+                "min_stretch_ratio": min_stretch_ratio,
+                "max_stretch_ratio": max_stretch_ratio,
+            },
+        )
+    )
+    plan = data["plan"]
+    human = [
+        (
+            f"run: track={track}  strategy={plan['strategy']}  "
+            f"confidence={plan['confidence']:.2f}  applied={data['applied']}"
+        )
+    ]
+    warnings = list(plan.get("warnings") or [])
+    if data.get("requires_manual_review"):
+        human.append("manual review required; no changes applied")
+    if data.get("rolled_back"):
+        human.append("QC failed after apply; session restored from backup")
+        qc_issues = (data.get("qc") or {}).get("issues") or []
+        warnings.extend(str(issue.get("message")) for issue in qc_issues)
+    failed = bool(data.get("rolled_back")) or (apply and bool(data.get("requires_manual_review")))
+    human.extend(f"warning: {warning}" for warning in warnings)
+    return CommandResult(
+        data=data,
+        human=human,
+        warnings=warnings,
+        artifacts=list((data.get("apply") or {}).get("created_files") or []),
+        status="failed" if failed else "ok",
+        exit_code=int(ExitCode.VALIDATION) if failed else 0,
+    )
+
+
 # ---------------------------------------------------------------------------
 # Typer commands
 # ---------------------------------------------------------------------------
@@ -755,4 +1088,279 @@ def ardour_render_legacy(
         fmt=fmt,
         as_json=as_json,
         legacy=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Grid and DAW-aware vocal alignment commands
+# ---------------------------------------------------------------------------
+@grid_app.command("inspect")
+def daw_grid_inspect(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    subdivision: Annotated[
+        int, typer.Option("--subdivision", help="Grid note value: 4, 8, 16 or 32.")
+    ] = 16,
+    start_sec: Annotated[
+        float | None, typer.Option("--start-sec", help="Grid preview start time.")
+    ] = None,
+    end_sec: Annotated[
+        float | None, typer.Option("--end-sec", help="Grid preview end time.")
+    ] = None,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Read the actual Ardour tempo/meter map and preview its beat grid."""
+    run_command(
+        "daw ardour grid inspect",
+        lambda: daw_grid_inspect_impl(
+            path, subdivision=subdivision, start_sec=start_sec, end_sec=end_sec
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@track_alignment_app.command("analyze")
+def daw_track_alignment_analyze(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    track: Annotated[str, typer.Argument(help="Vocal track name.")],
+    subdivision: Annotated[
+        int, typer.Option("--subdivision", help="Grid note value: 4, 8, 16 or 32.")
+    ] = 16,
+    preset: Annotated[
+        str | None, typer.Option("--preset", help="Groove preset for anchor thresholds.")
+    ] = None,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Analyze a track's vocal anchors against the real session tempo grid."""
+    run_command(
+        "daw ardour track alignment analyze",
+        lambda: daw_track_alignment_analyze_impl(
+            path, track, subdivision=subdivision, preset=preset
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@track_alignment_app.command("plan")
+def daw_track_alignment_plan(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    track: Annotated[str, typer.Argument(help="Vocal track name.")],
+    preset: Annotated[
+        str | None,
+        typer.Option(
+            "--preset", help="Groove preset: natural, bedroom-pop, indie-pop, rnb, pop, tight."
+        ),
+    ] = None,
+    strength: Annotated[
+        float | None, typer.Option("--strength", min=0.0, max=1.0, help="Correction strength 0..1.")
+    ] = None,
+    subdivision: Annotated[
+        int, typer.Option("--subdivision", help="Grid note value: 4, 8, 16 or 32.")
+    ] = 16,
+    mode: Annotated[
+        str, typer.Option("--mode", help="Strategy mode: adaptive, shift, stretch, local, none.")
+    ] = "adaptive",
+    output: Annotated[
+        Path | None, typer.Option("--output", "-o", help="Plan JSON output path.")
+    ] = None,
+    preserve_pitch: Annotated[
+        bool,
+        typer.Option(
+            "--preserve-pitch/--no-preserve-pitch", help="Preserve pitch when stretching."
+        ),
+    ] = True,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Create a deterministic alignment plan for a track (no session changes)."""
+    run_command(
+        "daw ardour track alignment plan",
+        lambda: daw_track_alignment_plan_impl(
+            path,
+            track,
+            preset=preset,
+            strength=strength,
+            subdivision=subdivision,
+            mode=mode,
+            output=output,
+            preserve_pitch=preserve_pitch,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@track_alignment_app.command("apply")
+def daw_track_alignment_apply(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    track: Annotated[str, typer.Argument(help="Vocal track name.")],
+    plan: Annotated[Path, typer.Option("--plan", help="Alignment plan JSON file.")],
+    dry_run: DryRunOption = False,
+    backup: Annotated[
+        bool,
+        typer.Option("--backup/--no-backup", help="Create a session backup (mandatory)."),
+    ] = True,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Apply a validated alignment plan transactionally (never overwrites sources)."""
+    run_command(
+        "daw ardour track alignment apply",
+        lambda: daw_track_alignment_apply_impl(path, track, plan, dry_run=dry_run, backup=backup),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@track_alignment_app.command("check")
+def daw_track_alignment_check(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    track: Annotated[str, typer.Argument(help="Vocal track name.")],
+    subdivision: Annotated[
+        int, typer.Option("--subdivision", help="Grid note value: 4, 8, 16 or 32.")
+    ] = 16,
+    max_median_ms: Annotated[
+        float, typer.Option("--max-median-ms", help="QC median onset error limit.")
+    ] = 25.0,
+    max_p95_ms: Annotated[
+        float, typer.Option("--max-p95-ms", help="QC p95 onset error limit.")
+    ] = 60.0,
+    max_pitch_cents: Annotated[
+        float, typer.Option("--max-pitch-cents", help="QC pitch deviation limit.")
+    ] = 10.0,
+    min_stretch_ratio: Annotated[
+        float, typer.Option("--min-stretch-ratio", help="Minimum allowed local stretch ratio.")
+    ] = 0.90,
+    max_stretch_ratio: Annotated[
+        float, typer.Option("--max-stretch-ratio", help="Maximum allowed local stretch ratio.")
+    ] = 1.10,
+    max_boundary_clicks: Annotated[
+        int, typer.Option("--max-boundary-clicks", help="QC boundary click limit.")
+    ] = 0,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Run timing/audio QC after alignment (exit 4 when QC fails)."""
+    run_command(
+        "daw ardour track alignment check",
+        lambda: daw_track_alignment_check_impl(
+            path,
+            track,
+            subdivision=subdivision,
+            max_median_ms=max_median_ms,
+            max_p95_ms=max_p95_ms,
+            max_pitch_cents=max_pitch_cents,
+            min_stretch_ratio=min_stretch_ratio,
+            max_stretch_ratio=max_stretch_ratio,
+            max_boundary_clicks=max_boundary_clicks,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@track_alignment_app.command("restore")
+def daw_track_alignment_restore(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    track: Annotated[str | None, typer.Argument(help="Optional track name.")] = None,
+    backup_id: Annotated[
+        str | None, typer.Option("--backup-id", help="Backup id (default: latest).")
+    ] = None,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Restore session XML from an alignment backup (default: latest backup)."""
+    run_command(
+        "daw ardour track alignment restore",
+        lambda: daw_track_alignment_restore_impl(path, track, backup_id=backup_id),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@track_alignment_app.command("fit-grid")
+def daw_track_alignment_fit_grid(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    track: Annotated[str, typer.Argument(help="Vocal track name.")],
+    bpm: Annotated[float | None, typer.Option("--bpm", help="Tempo hint in BPM.")] = None,
+    meter: Annotated[int, typer.Option("--meter", min=1, help="Beats per bar.")] = 4,
+    preset: Annotated[
+        str | None, typer.Option("--preset", help="Groove preset for anchor thresholds.")
+    ] = None,
+    subdivision: Annotated[
+        int, typer.Option("--subdivision", help="Grid note value: 4, 8, 16 or 32.")
+    ] = 16,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Grid-to-Vocal: suggest BPM and downbeat candidates from a DAW track."""
+    run_command(
+        "daw ardour track alignment fit-grid",
+        lambda: daw_track_alignment_fit_grid_impl(
+            path, track, bpm=bpm, meter=meter, preset=preset, subdivision=subdivision
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@track_alignment_app.command("run")
+def daw_track_alignment_run(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    track: Annotated[str, typer.Argument(help="Vocal track name.")],
+    preset: Annotated[
+        str | None,
+        typer.Option(
+            "--preset", help="Groove preset: natural, bedroom-pop, indie-pop, rnb, pop, tight."
+        ),
+    ] = None,
+    strength: Annotated[
+        float | None, typer.Option("--strength", min=0.0, max=1.0, help="Correction strength 0..1.")
+    ] = None,
+    subdivision: Annotated[
+        int, typer.Option("--subdivision", help="Grid note value: 4, 8, 16 or 32.")
+    ] = 16,
+    mode: Annotated[
+        str, typer.Option("--mode", help="Strategy mode: adaptive, shift, stretch, local, none.")
+    ] = "adaptive",
+    preserve_pitch: Annotated[
+        bool,
+        typer.Option(
+            "--preserve-pitch/--no-preserve-pitch", help="Preserve pitch when stretching."
+        ),
+    ] = True,
+    apply: Annotated[
+        bool, typer.Option("--apply", help="Apply changes (default only previews the plan).")
+    ] = False,
+    max_median_ms: Annotated[float, typer.Option("--max-median-ms")] = 25.0,
+    max_p95_ms: Annotated[float, typer.Option("--max-p95-ms")] = 60.0,
+    max_pitch_cents: Annotated[float, typer.Option("--max-pitch-cents")] = 10.0,
+    min_stretch_ratio: Annotated[float, typer.Option("--min-stretch-ratio")] = 0.90,
+    max_stretch_ratio: Annotated[float, typer.Option("--max-stretch-ratio")] = 1.10,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Analyze, plan and (only with --apply) apply + QC + rollback on failure."""
+    run_command(
+        "daw ardour track alignment run",
+        lambda: daw_track_alignment_run_impl(
+            path,
+            track,
+            preset=preset,
+            strength=strength,
+            subdivision=subdivision,
+            mode=mode,
+            preserve_pitch=preserve_pitch,
+            apply=apply,
+            max_median_ms=max_median_ms,
+            max_p95_ms=max_p95_ms,
+            max_pitch_cents=max_pitch_cents,
+            min_stretch_ratio=min_stretch_ratio,
+            max_stretch_ratio=max_stretch_ratio,
+        ),
+        fmt=fmt,
+        as_json=as_json,
     )

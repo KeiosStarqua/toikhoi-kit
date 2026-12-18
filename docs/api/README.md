@@ -194,6 +194,15 @@ from toikhoi_kit.vocal import analyze_alignment
 alignment = analyze_alignment("vocal.wav", bpm=108, subdivision=16)
 print(alignment.diagnosis, alignment.phase.offset_seconds)
 
+# DAW-aware plan/apply + QC (or via `tk daw ardour track alignment ...`)
+from toikhoi_kit.vocal.alignment import (
+    AlignmentConfig,
+    analyze_wav_alignment,
+    create_alignment_plan,
+)
+analysis = analyze_wav_alignment("vocal.wav", bpm=108, config=AlignmentConfig())
+plan = create_alignment_plan(analysis)
+
 # Harmony
 engine = HarmonyEngine(key="Db major", bpm=134)
 prog = ["Dbmaj7", "Ab", "Bbm7", "Gbmaj7"]

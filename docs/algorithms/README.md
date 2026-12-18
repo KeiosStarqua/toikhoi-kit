@@ -55,6 +55,18 @@ P1-P4 only: onset detection, grid phase, drift diagnosis and report (no audio co
   grid phase offset), `tempo_drift` (>= 25 ms across the analysed span),
   `local_timing_error` (outlier or residual p95 >= 40 ms). Thresholds are keyword arguments and
   synthetic-test calibrated; verify on real vocal takes before relying on the diagnosis.
+- P5-P10 additions: anchors (`phrase_start`, `stressed_syllable`, `note_attack`, `word_start`,
+  `weak_syllable`; protected sustained/vibrato/breath regions), constrained monotonic DP matching
+  (skip anchor 2*confidence, skip grid 0.05, max shift 150 ms), downbeat/tempo candidates
+  (`0.45 Sp + 0.30 Sa + 0.25 Sr`, multiple candidates, never assumes first phrase is beat 1),
+  adaptive groove quantization (presets natural/bedroom-pop/indie-pop/rnb/pop/tight), strategy
+  selection, immutable plan validation, transactional Ardour edits, and QC (median <= 25 ms,
+  p95 <= 60 ms, pitch <= 10 cents, zero clipping/boundary clicks, stretch 0.90–1.10).
+- Ardour grid comes from the session tempo/meter map (piecewise constant; ramps rejected).
+  Standalone `apply` bakes global shift by padding/trimming; DAW apply moves region positions for
+  shifts and writes new pitch-preserving sources for stretch/local warp. Rubber Band CLI is not
+  installed on the dev machine, so stretching uses the librosa phase-vocoder fallback; verify
+  `RubberBandBackend` flags when the binary is available.
 
 ## Theory (`toikhoi_kit.theory`)
 

@@ -66,7 +66,7 @@ from toikhoi_kit.core import (
 | core/audio | `core/*`, `audio/*` | `AudioBuffer`, `TempoMap`, `AudioInfo` |
 | dsp | `dsp/*` | functions + `Chain`, effect classes, detection |
 | analysis | `analysis/*` | `tempo`, `analyze`, `onset_times`, `energy_curve`, spectral features, `estimate_key`, `waveform_report`, `scan_waveforms` |
-| vocal | `vocal/*`, `vocal/alignment/*` | `VocalAnalyzer`, `VocalReport`; `analyze_alignment`, `estimate_phase`, `estimate_drift`, `AlignmentReport` |
+| vocal | `vocal/*`, `vocal/alignment/*` | `VocalAnalyzer`, `VocalReport`; `analyze_alignment`, `estimate_phase`, `estimate_drift`, `AlignmentReport`; `AlignmentConfig`, `extract_vocal_anchors`, `match_anchors_to_grid`, `fit_grid_to_vocal`, `create_alignment_plan`, `apply_correction_plan`, `validate_corrected_audio` |
 | theory | `theory/*` | `HarmonyEngine`, `ProgressionReport`, `Chord` |
 | midi | `midi/*` | `Note`, `write_midi`, `read_midi`, `MidiClip` |
 | rhythm | `rhythm/*`, `presets/drums/*` | `DrumPattern`, `load_preset`, `list_presets`, `render_pattern` |
@@ -79,7 +79,7 @@ from toikhoi_kit.core import (
 | mastering | `mastering/*` | `lufs`, `normalize_loudness`, `limit_peak`, `master`, `analyze_master` |
 | providers | `providers/*` | `MusicProvider` protocol, `MozartProvider`, `ProviderError`, `LocalProvider` |
 | audioshake | `audioshake/*` | `run_sources`, `list_models`, `list_tasks`, `collect_sources`, `output_dirs`, `resolve_credentials`, `AudioShakeServiceError`; CLI `tk audioshake run|models|tasks list|auth` |
-| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, `add_plugin_path`/`ardour_config_path`, automation helpers |
+| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, `add_plugin_path`/`ardour_config_path`, automation helpers; `read_tempo_map`, `generate_session_grid`, `resolve_track_regions`, `render_track_analysis_buffer`, `analyze_track_alignment`, `inspect_grid`, `apply_track_alignment`, `check_track_alignment`, `run_track_alignment`, `create_session_backup`, `stage_alignment_operations`, `commit_alignment_transaction`, `restore_alignment_backup` |
 | pipeline | `pipeline/*` | `Pipeline`, `PipelineStage`, stage cache, `run_pipeline` |
 | skills | `skills/*` | bundled Markdown skills, `list_skills`, `get_skill`, `install_command`, `run_install` |
 | cli | `cli/*`, `cli/commands/*` | Typer `app` exposing standardized `tk <domain>` subcommands, JSON envelope, exit codes and deprecated aliases |
@@ -180,6 +180,31 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   are marked `inferred: true`. Do not add fake confidence scores or lyric rewriting.
 - SQLite defaults: `$TOIKHOI_KIT_LYRICS_DB` or `$XDG_DATA_HOME/toikhoi-kit/lyrics.sqlite3`;
   storage override `$TOIKHOI_KIT_LYRICS_DIR`. Tests inject a fake provider and temp DB.
+
+### Vocal alignment (`vocal/alignment/`, `daw/ardour/alignment*.py`, `transaction.py`)
+
+- P5-P10 DAW-aware workflow: `tk daw ardour grid inspect`, `tk daw ardour track alignment
+  analyze|plan|apply|check|restore|fit-grid|run`, and standalone `tk vocal alignment
+  anchors|match|plan|apply|check|fit-grid|doctor`. Bundled skill `vocal-beat-alignment`.
+- Ardour tempo map is piecewise-constant only; tempo ramps and unsupported time domains raise
+  explicit `ValueError`. Grid anchors at the tempo-map origin (not assumed second 0). Source
+  offsets map via `source_to_timeline_time = position + source - source_start`.
+- Analysis matches anchors to the fixed DAW grid with constrained monotonic DP (skip penalties,
+  protected anchors) and classifies global offset / drift / local errors via RANSAC. Confidence is
+  `0.5 * mean_anchor_confidence + 0.5 * inlier_ratio * exp(-residual_ms/100)`.
+- Strategy: `NOOP`, `SHIFT_REGION`, `GLOBAL_STRETCH`, `LOCAL_WARP`, `COMPOSITE` (affine stretch +
+  offset), `MANUAL_REVIEW`; `--mode` can force shift/stretch/local/none unless manual review.
+  Presets: natural, bedroom-pop, indie-pop, rnb, pop, tight; `--strength`/thresholds configurable.
+- Plans are deterministic validated JSON (`schema_version` 1.0, session XML fingerprint, safety
+  block); stale fingerprints, locked regions and manual-review plans are refused. `run` previews
+  unless `--apply` (then apply + QC + restore on failure).
+- Transactions live under `<session_dir>/.toikhoi/alignment/{plans,backups,transactions,reports,`
+  `cache}`; backups (`backup-NNN`) restore exact XML; original audio is never overwritten
+  (corrected sources are new `*-aligned-*.wav` files). Pre-commit audio QC checks clipping, pitch
+  and stretch ratio; `check` exits 4 on timing/audio/reference failures with configurable thresholds.
+- Warping uses a librosa phase-vocoder fallback when Rubber Band CLI is unavailable (doctor warns);
+  `RubberBandBackend` is present but its CLI flags still need verification against an installed
+  binary.
 
 ### Pipeline caching
 
