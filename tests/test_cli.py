@@ -242,11 +242,18 @@ def test_qc_waveform_scans_and_exits_nonzero_on_click(tmp_path, monkeypatch):
     assert "flagged: 0" in result.stdout
 
 
-def test_daw_ardour_render_timestamp_and_mute_dry_run(tmp_path):
+def test_daw_ardour_render_timestamp_and_mute_dry_run(tmp_path, monkeypatch):
+    import shutil
+
     from test_ardour import SESSION_XML
 
     from toikhoi_kit.daw.ardour import ArdourSession
 
+    monkeypatch.setattr(
+        shutil,
+        "which",
+        lambda name: "/usr/bin/ardour9-export" if name == "ardour9-export" else None,
+    )
     session_dir = tmp_path / "demo"
     session_dir.mkdir()
     (session_dir / "demo.ardour").write_text(SESSION_XML, encoding="utf-8")

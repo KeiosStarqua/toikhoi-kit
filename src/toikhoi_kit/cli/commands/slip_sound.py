@@ -5,20 +5,17 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from ...samples.slip_sound import (
-    SlipSoundClient,
-    SlipSoundConnectionError,
-    SlipSoundError,
-    install_opencode_mcp,
-)
 from ..context import run_command
 from ..errors import CLIError, ExitCode, require_path
 from ..options import DryRunOption, JsonFlag, OutputFormat
 from ..output import CommandResult
+
+if TYPE_CHECKING:
+    from ...samples.slip_sound import SlipSoundClient
 
 slip_sound_app = typer.Typer(
     no_args_is_help=True,
@@ -36,6 +33,8 @@ ConnectionOption = Annotated[
 
 @contextmanager
 def _client(connection: Path | None = None) -> Iterator[SlipSoundClient]:
+    from ...samples.slip_sound import SlipSoundClient, SlipSoundConnectionError, SlipSoundError
+
     try:
         client = SlipSoundClient.connect(connection)
     except SlipSoundConnectionError as exc:
@@ -349,6 +348,8 @@ def slip_install_impl(
     timeout_ms: int = 120_000,
     dry_run: bool = False,
 ) -> CommandResult:
+    from ...samples.slip_sound import install_opencode_mcp
+
     with _client(connection) as client:
         info = client.connection
         data = install_opencode_mcp(
