@@ -1,0 +1,25 @@
+# Reusable processing-chain templates for the `toikhoi_kit.dsp.Chain` classes.
+# Values are constructor arguments. These are starting points, not final mixes.
+vocal_forward:
+  - HighPass: {hz: 90}
+  - Compressor: {threshold_db: -20, ratio: 3.0, attack_ms: 12, release_ms: 110, makeup_db: 2}
+  - Notch: {hz: 3500, q: 20}
+  - Reverb: {wet: 0.08, room: 0.35, damping: 0.6}
+
+drums_glue:
+  - HighPass: {hz: 30}
+  - Compressor: {threshold_db: -14, ratio: 2.5, attack_ms: 20, release_ms: 150, makeup_db: 1}
+  - Saturator: {drive_db: 2}
+
+bass_mono:
+  - HighPass: {hz: 32}
+  - LowPass: {hz: 900}
+  - Compressor: {threshold_db: -18, ratio: 4.0, attack_ms: 8, release_ms: 140}
+
+keys_ambient:
+  - HighPass: {hz: 120}
+  - Chorus: {depth: 0.4, rate_hz: 0.4, mix: 0.25}
+  - Reverb: {wet: 0.2, room: 0.55, damping: 0.5}
+
+master_bus:
+  - Limiter: {ceiling_db: -1.0}

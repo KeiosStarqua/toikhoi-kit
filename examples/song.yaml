@@ -1,0 +1,4 @@
+name: demo-song
+bpm: 120
+key: C major
+chords: [C, G, Am, F]

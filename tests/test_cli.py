@@ -1,0 +1,102 @@
+"""CLI smoke tests (in-process, synthetic fixtures, no network)."""
+
+from pathlib import Path
+
+import numpy as np
+from typer.testing import CliRunner
+
+from toikhoi_kit.cli import app
+from toikhoi_kit.core import AudioBuffer
+
+runner = CliRunner()
+
+
+def _tone(path: Path, sr: int = 8000, seconds: float = 0.5) -> Path:
+    t = np.arange(round(sr * seconds), dtype=np.float32) / sr
+    AudioBuffer((0.3 * np.sin(2 * np.pi * 220 * t))[None, :], sr).save(path)
+    return path
+
+
+def test_version_and_rhythm_list():
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert "toikhoi-kit" in result.stdout
+
+    result = runner.invoke(app, ["rhythm", "list"])
+    assert result.exit_code == 0
+    assert "bedroom_pop" in result.stdout
+
+
+def test_audio_inspect_and_normalize(tmp_path):
+    wav = _tone(tmp_path / "tone.wav")
+    result = runner.invoke(app, ["audio", "inspect", str(wav), "--json"])
+    assert result.exit_code == 0
+    assert '"sample_rate": 8000' in result.stdout
+
+    out = tmp_path / "norm.wav"
+    result = runner.invoke(
+        app, ["audio", "normalize", str(wav), "--out", str(out), "--target-db", "-1"]
+    )
+    assert result.exit_code == 0 and out.is_file()
+    result = runner.invoke(app, ["audio", "inspect", str(out), "--json"])
+    assert '"peak_db": -1.0' in result.stdout
+
+
+def test_harmony_validate_exit_codes(tmp_path):
+    chords = tmp_path / "chords.yaml"
+    chords.write_text("key: C major\nchords: [C, G, Am, F]\n", encoding="utf-8")
+    result = runner.invoke(app, ["harmony", "validate", str(chords)])
+    assert result.exit_code == 0
+    assert "OK" in result.stdout
+
+    bad = tmp_path / "bad.yaml"
+    bad.write_text("key: C major\nchords: [C, NotAChord]\n", encoding="utf-8")
+    result = runner.invoke(app, ["harmony", "validate", str(bad)])
+    assert result.exit_code == 1
+
+
+def test_rhythm_render_and_sample_registry(tmp_path):
+    wav = tmp_path / "drums.wav"
+    midi = tmp_path / "drums.mid"
+    result = runner.invoke(
+        app,
+        [
+            "rhythm", "render", "--style", "bedroom-pop", "--out", str(wav),
+            "--bpm", "160", "--bars", "1",
+        ],
+    )
+    assert result.exit_code == 0 and wav.is_file()
+    result = runner.invoke(
+        app,
+        [
+            "rhythm", "generate", "--style", "bedroom-pop", "--out", str(midi),
+            "--bpm", "160", "--bars", "1", "--no-humanize",
+        ],
+    )
+    assert result.exit_code == 0 and midi.is_file()
+
+    registry = tmp_path / "registry.json"
+    result = runner.invoke(
+        app,
+        [
+            "sample", "ingest", str(wav), "--registry", str(registry),
+            "--instrument", "drums", "--style", "test", "--tag", "short",
+        ],
+    )
+    assert result.exit_code == 0
+    result = runner.invoke(
+        app,
+        ["sample", "search", "--registry", str(registry), "--tag", "short", "--json"],
+    )
+    assert result.exit_code == 0 and "drums" in result.stdout
+
+
+def test_arrange_validate(tmp_path):
+    song = tmp_path / "song.yaml"
+    song.write_text(
+        "name: t\nbpm: 120\nsections:\n  intro: {bars: 4, tracks: [keys]}\n",
+        encoding="utf-8",
+    )
+    result = runner.invoke(app, ["arrange", "validate", str(song)])
+    assert result.exit_code == 0
+    assert "OK" in result.stdout

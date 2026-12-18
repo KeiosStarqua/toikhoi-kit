@@ -1,0 +1,9 @@
+# Common diatonic progression templates by scale degree (key-agnostic).
+# Used for reference; HarmonyEngine.suggest_chords implements (and tests) these patterns.
+progressions:
+  pop_axis: ["I", "V", "vi", "IV"]
+  pop_axis_minor_start: ["vi", "IV", "I", "V"]
+  fifties: ["I", "vi", "IV", "V"]
+  jazz_turnaround: ["ii", "V", "I", "I"]
+  sad_pop: ["I", "iii", "IV", "vi"]
+  mixolydian_drive: ["I", "bVII", "IV", "I"]

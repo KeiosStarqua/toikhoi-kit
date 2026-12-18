@@ -1,0 +1,19 @@
+name: example-song
+bpm: 120
+key: C major
+beats_per_bar: 4
+sections:
+  - name: intro
+    bars: 8
+    tracks: [keys, pad]
+  - name: verse_1
+    bars: 16
+    tracks: [soft_kick, sub_bass, keys, vocal]
+  - name: chorus_1
+    bars: 16
+    tracks: [drums, sub_bass, keys, pad, vocal]
+    automation:
+      - track: keys
+        parameter: gain_db
+        value: -3
+        bar: 8

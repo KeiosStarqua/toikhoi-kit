@@ -1,0 +1,13 @@
+# Example pipeline config. Only stages whose inputs exist are run.
+# Outputs and the stage manifest are written under `workdir` (default: ./out).
+seed: 1234
+bpm: 120
+key: C major
+chords: [C, G, Am, F]
+drums:
+  preset: bedroom_pop
+  bars: 2
+  out: renders/drums.wav
+arrangement: arrangement.yaml
+# vocal: audio/vocals/vocal.wav
+# mix: renders/mix.wav

@@ -1,0 +1,13 @@
+# Prompt templates for AI music providers (e.g. Mozart AI).
+# Placeholders: {instrument}, {style}, {bpm}, {key}, {bars}, {detail}
+instrument_stem: >-
+  {instrument} loop, {style} style, {bpm} BPM, {key}, {bars} bars, clean loopable
+  production, tight timing, leave space for lead vocal. {detail}
+
+arrangement_sketch: >-
+  {style} instrumental beat at {bpm} BPM in {key}, {bars} bars, featuring
+  {instrument}. {detail}
+
+vocal_cover_instrumental: >-
+  Instrumental arrangement following the supplied vocal melody: {instrument}
+  carrying the lead line, {style} arrangement, {bpm} BPM, {key}. {detail}
