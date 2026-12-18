@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from ...arrangement import Song, diff_arrangements, load_song, save_song
 from ..context import run_command, write_json
 from ..errors import CLIError, ExitCode
 from ..options import (
@@ -19,6 +18,9 @@ from ..options import (
 )
 from ..output import CommandResult
 
+if TYPE_CHECKING:
+    from ...arrangement import Song
+
 arrangement_app = typer.Typer(
     no_args_is_help=True, help="Song structure, arrangement IR and validation."
 )
@@ -29,6 +31,7 @@ arrangement_app.add_typer(track_app, name="track")
 
 
 def _load_song(path: Path) -> Song:
+    from ...arrangement import load_song
     from ..errors import require_path
 
     require_path(path)
@@ -50,6 +53,8 @@ def arrangement_init_impl(
     bpm: float = 120.0,
     key: str | None = None,
 ) -> CommandResult:
+    from ...arrangement import Song, save_song
+
     song = Song(name=name or out.stem, bpm=bpm, key=key)
     try:
         path = save_song(song, out)
@@ -98,6 +103,8 @@ def arrangement_validate_impl(path: Path) -> CommandResult:
 
 
 def arrangement_diff_impl(a: Path, b: Path) -> CommandResult:
+    from ...arrangement import diff_arrangements
+
     changes = diff_arrangements(_load_song(a), _load_song(b))
     return CommandResult(
         data=changes,

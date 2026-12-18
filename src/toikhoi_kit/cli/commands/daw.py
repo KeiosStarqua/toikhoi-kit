@@ -4,32 +4,17 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from ...daw.ardour import (
-    ALLOWED_BITS,
-    ArdourProjectRegistry,
-    ArdourSession,
-    OpenError,
-    RenderError,
-    add_plugin_path,
-    copy_session,
-    get_track,
-    list_plugins,
-    list_regions,
-    list_tracks,
-    open_session,
-    region_at_time,
-    render_session,
-    timestamped_path,
-    track_automation,
-)
 from ..context import run_command
 from ..errors import CLIError, ExitCode, require_path
 from ..options import DryRunOption, JsonFlag, OutputFormat
 from ..output import CommandResult
+
+if TYPE_CHECKING:
+    from ...daw.ardour import ArdourSession
 
 daw_app = typer.Typer(no_args_is_help=True, help="DAW adapters.")
 ardour_app = typer.Typer(
@@ -55,17 +40,23 @@ ardour_app.add_typer(project_app, name="project")
 SESSION_HELP = "Ardour session directory, .ardour file, or registered project name."
 
 
+def _ardour() -> Any:
+    from ...daw import ardour
+
+    return ardour
+
+
 def _resolve_session_path(path: Path) -> Path:
     if path.exists():
         return path
-    resolved = ArdourProjectRegistry().resolve(str(path))
+    resolved = _ardour().ArdourProjectRegistry().resolve(str(path))
     return resolved if resolved is not None else path
 
 
 def _open_session(path: Path) -> ArdourSession:
     resolved = _resolve_session_path(path)
     require_path(resolved, kind="any", label="Ardour session")
-    return ArdourSession(resolved)
+    return _ardour().ArdourSession(resolved)
 
 
 def _session_inspect_lines(info: dict[str, Any]) -> list[str]:
@@ -90,11 +81,12 @@ def daw_session_inspect_impl(path: Path) -> CommandResult:
 
 
 def daw_session_copy_impl(src: Path, dst: Path, *, name: str | None = None) -> CommandResult:
+    sdk = _ardour()
     src = _resolve_session_path(src)
     require_path(src, kind="any", label="Ardour session")
     try:
-        new_file = copy_session(src, dst, name=name)
-        new_session = ArdourSession(new_file)
+        new_file = sdk.copy_session(src, dst, name=name)
+        new_session = sdk.ArdourSession(new_file)
     except Exception as exc:
         raise CLIError(f"session copy failed: {exc}", ExitCode.ERROR) from exc
     summary = new_session.inspect()["summary"]
@@ -183,15 +175,18 @@ def _render_impl(
     stamp: str | None = None,
     dry_run: bool = False,
 ) -> CommandResult:
-    if bits not in ALLOWED_BITS:
-        raise CLIError(f"bits must be one of {ALLOWED_BITS}", ExitCode.USAGE)
+    sdk = _ardour()
+    if bits not in sdk.ALLOWED_BITS:
+        raise CLIError(f"bits must be one of {sdk.ALLOWED_BITS}", ExitCode.USAGE)
     path = _resolve_session_path(path)
     require_path(path, kind="any", label="Ardour session")
-    target = timestamped_path(out, stamp) if timestamp else out
+    target = sdk.timestamped_path(out, stamp) if timestamp else out
     try:
-        session = ArdourSession(path)
-        result = render_session(session, target, bits=bits, dry_run=dry_run, mute_routes=mute or ())
-    except RenderError as exc:
+        session = sdk.ArdourSession(path)
+        result = sdk.render_session(
+            session, target, bits=bits, dry_run=dry_run, mute_routes=mute or ()
+        )
+    except sdk.RenderError as exc:
         raise CLIError(
             str(exc),
             ExitCode.ERROR,
@@ -217,14 +212,15 @@ def _render_impl(
 
 
 def daw_ardour_open_impl(path: Path, *, dry_run: bool = False) -> CommandResult:
+    sdk = _ardour()
     resolved = _resolve_session_path(path)
     require_path(resolved, kind="any", label="Ardour session")
-    session = ArdourSession(resolved)
+    session = sdk.ArdourSession(resolved)
     try:
-        result = open_session(session, dry_run=dry_run)
+        result = sdk.open_session(session, dry_run=dry_run)
     except FileNotFoundError as exc:
         raise CLIError(str(exc), ExitCode.DEPENDENCY) from exc
-    except OpenError as exc:
+    except sdk.OpenError as exc:
         raise CLIError(
             str(exc),
             ExitCode.ERROR,
@@ -241,7 +237,7 @@ def daw_ardour_open_impl(path: Path, *, dry_run: bool = False) -> CommandResult:
             human=f"Would run: {plan}",
         )
     try:
-        project = ArdourProjectRegistry().record_opened(session)
+        project = sdk.ArdourProjectRegistry().record_opened(session)
     except (OSError, ValueError) as exc:
         raise CLIError(f"could not update Ardour project registry: {exc}", ExitCode.ERROR) from exc
     return CommandResult(
@@ -253,10 +249,11 @@ def daw_ardour_open_impl(path: Path, *, dry_run: bool = False) -> CommandResult:
 def daw_ardour_register_impl(
     path: Path, *, name: str | None = None, force: bool = False
 ) -> CommandResult:
+    sdk = _ardour()
     resolved = _resolve_session_path(path)
     require_path(resolved, kind="any", label="Ardour session")
-    session = ArdourSession(resolved)
-    registry = ArdourProjectRegistry()
+    session = sdk.ArdourSession(resolved)
+    registry = sdk.ArdourProjectRegistry()
     try:
         project = registry.register(session, name=name, overwrite=force)
     except ValueError as exc:
@@ -277,7 +274,7 @@ def daw_ardour_register_impl(
 
 
 def daw_ardour_project_list_impl() -> CommandResult:
-    registry = ArdourProjectRegistry()
+    registry = _ardour().ArdourProjectRegistry()
     data = [
         {
             "name": project.name,
@@ -295,7 +292,7 @@ def daw_ardour_project_list_impl() -> CommandResult:
 
 def daw_track_list_impl(path: Path, track: str | None = None) -> CommandResult:
     session = _open_session(path)
-    tracks = list_tracks(session)
+    tracks = _ardour().list_tracks(session)
     if track is not None:
         tracks = [t for t in tracks if t.name == track]
     data = [asdict(t) for t in tracks]
@@ -310,7 +307,7 @@ def daw_track_list_impl(path: Path, track: str | None = None) -> CommandResult:
 def daw_track_inspect_impl(path: Path, name: str) -> CommandResult:
     session = _open_session(path)
     try:
-        track = get_track(session, name)
+        track = _ardour().get_track(session, name)
     except KeyError as exc:
         raise CLIError(f"track not found: {name}", ExitCode.NOT_FOUND) from exc
     data = asdict(track)
@@ -326,7 +323,7 @@ def daw_track_inspect_impl(path: Path, name: str) -> CommandResult:
 
 def daw_region_list_impl(path: Path, track: str | None = None) -> CommandResult:
     session = _open_session(path)
-    regions = list_regions(session, track=track)
+    regions = _ardour().list_regions(session, track=track)
     data = [asdict(r) for r in regions]
     human = [
         f"{r['track']}: {r['name']} start={r['start_seconds']:.3f}s "
@@ -344,10 +341,11 @@ def daw_region_inspect_impl(
     track: str | None = None,
     at_sec: float | None = None,
 ) -> CommandResult:
+    sdk = _ardour()
     session = _open_session(path)
     region = None
     if at_sec is not None:
-        region = region_at_time(session, at_sec, track=track)
+        region = sdk.region_at_time(session, at_sec, track=track)
         if region is None:
             raise CLIError(
                 f"no region at {at_sec}s" + (f" on track {track!r}" if track else ""),
@@ -356,7 +354,7 @@ def daw_region_inspect_impl(
     else:
         if identifier is None:
             raise CLIError("provide a region identifier or --at-sec", ExitCode.USAGE)
-        for candidate in list_regions(session, track=track):
+        for candidate in sdk.list_regions(session, track=track):
             if candidate.name == identifier or str(candidate.id) == identifier:
                 region = candidate
                 break
@@ -375,7 +373,7 @@ def daw_region_inspect_impl(
 
 def daw_plugin_path_add_impl(folder: Path, plugin_format: str = "vst3") -> CommandResult:
     require_path(folder, kind="dir", label="plugin folder")
-    result = add_plugin_path(folder, plugin_format=plugin_format)
+    result = _ardour().add_plugin_path(folder, plugin_format=plugin_format)
     data = asdict(result)
     data["paths"] = list(result.paths)
     verb = "Added" if result.added else "Already listed:"
@@ -385,7 +383,7 @@ def daw_plugin_path_add_impl(folder: Path, plugin_format: str = "vst3") -> Comma
 
 def daw_plugin_list_impl(path: Path, track: str | None = None) -> CommandResult:
     session = _open_session(path)
-    plugins = list_plugins(session, track=track)
+    plugins = _ardour().list_plugins(session, track=track)
     data = [asdict(p) for p in plugins]
     human = [
         f"{p['track']}: {p['name']} type={p['type']} id={p['processor_id']} active={p['active']}"
@@ -395,12 +393,13 @@ def daw_plugin_list_impl(path: Path, track: str | None = None) -> CommandResult:
 
 
 def daw_automation_list_impl(path: Path, track: str, parameter: str = "gain") -> CommandResult:
+    sdk = _ardour()
     session = _open_session(path)
     try:
-        get_track(session, track)
+        sdk.get_track(session, track)
     except KeyError as exc:
         raise CLIError(f"track not found: {track}", ExitCode.NOT_FOUND) from exc
-    points = track_automation(session, track, parameter=parameter)
+    points = sdk.track_automation(session, track, parameter=parameter)
     data = [point.model_dump() for point in points]
     human = [f"{track}.{parameter} @ {point['time']:.3f}s = {point['value']}" for point in data]
     return CommandResult(data=data, human=human)

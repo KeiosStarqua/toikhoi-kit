@@ -6,7 +6,6 @@ from typing import Annotated
 
 import typer
 
-from ...synthesis import drum_hit, noise, saw, sine, square, synth_note
 from ..context import audio_result, run_command, write_buffer
 from ..errors import require_path
 from ..options import (
@@ -38,6 +37,8 @@ def synth_tone(
     as_json: JsonFlag = False,
 ) -> None:
     """Generate a raw oscillator tone."""
+    from ...synthesis import saw, sine, square
+
     makers = {"sine": sine, "saw": saw, "square": square}
     if waveform not in makers:
         raise typer.BadParameter("--waveform must be one of: sine, saw, square")
@@ -84,6 +85,8 @@ def synth_note_cli(
         raise typer.BadParameter("--waveform must be one of: sine, saw, square, noise")
 
     def impl() -> CommandResult:
+        from ...synthesis import synth_note
+
         buf = synth_note(
             frequency_hz,
             duration_sec,
@@ -121,6 +124,8 @@ def synth_noise(
     as_json: JsonFlag = False,
 ) -> None:
     """Generate deterministic white noise."""
+    from ...synthesis import noise
+
     buf = noise(duration_sec, sample_rate=sample_rate, seed=seed)
     write_buffer(buf, out, force=force)
     run_command(
@@ -152,6 +157,8 @@ def synth_drum_hit(
     """Render one deterministic synthesized drum one-shot."""
 
     def impl() -> CommandResult:
+        from ...synthesis import drum_hit
+
         buf = drum_hit(kind, sample_rate=sample_rate, velocity=velocity, seed=seed)
         write_buffer(buf, out, force=force)
         return audio_result(

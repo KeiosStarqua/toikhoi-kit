@@ -106,6 +106,19 @@ directory. Legacy `tk skills ...` aliases remain during migration.
   `rhythm list|generate`, `sample ingest|validate`, `vocal phrases|pitch|intensity`,
   `dsp spectrogram`).
 
+## Performance benchmarks
+
+```sh
+uv run python benchmarks/benchmark_cli.py          # startup latency and peak RSS
+uv run python benchmarks/benchmark_cli.py --check  # fail if v0.2 targets are exceeded
+uv run python benchmarks/benchmark_dsp.py          # DSP throughput in x realtime
+```
+
+Startup targets: `tk --version` < 50 ms, `tk --help` < 100 ms, CLI peak RSS < 35 MB.
+`tk` defaults numerical library thread env vars (`OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`,
+`MKL_NUM_THREADS`, `NUMEXPR_NUM_THREADS`, `VECLIB_MAXIMUM_THREADS`) to `1` unless already set;
+override them in the environment when a job needs more parallel numeric threads.
+
 ## Heavy jobs
 
 Long renders, model runs and bulk generation should run through the caller's job scheduler

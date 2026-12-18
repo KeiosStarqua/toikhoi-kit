@@ -8,7 +8,6 @@ from typing import Annotated
 
 import typer
 
-from ...skills import get_skill, install_command, list_skills, run_install
 from ..context import run_command
 from ..errors import CLIError, ExitCode
 from ..options import JsonFlag, OutputFormat
@@ -18,6 +17,8 @@ skill_app = typer.Typer(no_args_is_help=True, help="Agent skills bundled with to
 
 
 def skill_list_impl() -> CommandResult:
+    from ...skills import list_skills
+
     try:
         skills = list_skills()
     except Exception as exc:
@@ -29,6 +30,8 @@ def skill_list_impl() -> CommandResult:
 
 
 def skill_show_impl(name: str) -> str:
+    from ...skills import get_skill
+
     try:
         return get_skill(name).content
     except (KeyError, ValueError) as exc:
@@ -47,6 +50,8 @@ def skill_install_impl(
     json_output: bool = False,
     legacy: bool = False,
 ) -> None:
+    from ...skills import install_command, run_install
+
     root = (cwd or Path.cwd()).resolve()
     if not root.is_dir():
         raise CLIError(f"project directory does not exist: {root}", ExitCode.NOT_FOUND)

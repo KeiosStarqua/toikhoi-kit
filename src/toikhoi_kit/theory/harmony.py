@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from ..midi import Note, read_midi
 from .chords import (
@@ -105,9 +105,10 @@ def _coerce_notes(melody: str | Path | Sequence[Note] | object) -> list[Note]:
     if isinstance(melody, Note):
         return [melody]
     if hasattr(melody, "notes") and not isinstance(melody, (list, tuple)):
-        melody = melody.notes  # type: ignore[union-attr]
+        melody = cast(Any, melody).notes
     notes: list[Note] = []
-    for item in melody:  # type: ignore[union-attr]
+    items: Any = melody
+    for item in items:
         if isinstance(item, Note):
             notes.append(item)
         elif isinstance(item, (tuple, list)):

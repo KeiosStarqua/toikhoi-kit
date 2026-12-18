@@ -139,9 +139,9 @@ def _render_hit(kind: str, sr: int, seed: int) -> np.ndarray:
             out += amp * np.sin(2.0 * np.pi * hz * t) * _decay(n, sr, 0.22)
     elif kind in ("tom_low", "tom_mid", "tom_high"):
         pitches = {"tom_low": (130.0, 58.0), "tom_mid": (185.0, 80.0), "tom_high": (250.0, 110.0)}
-        start, end = pitches[kind]
+        start_hz, end_hz = pitches[kind]
         n = round(0.34 * sr)
-        out = _sweep_tone(n, sr, start, end, 0.06, 0.12)
+        out = _sweep_tone(n, sr, start_hz, end_hz, 0.06, 0.12)
         click = _noise(round(0.008 * sr), seed) * _decay(round(0.008 * sr), sr, 0.002)
         out[: click.size] += click * 0.15
         out = _filter(out, sr, "lowpass", 6000.0)

@@ -3,19 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
-from ...core import AudioBuffer
-from ...mixing import (
-    analyze_mix,
-    apply_automation,
-    apply_gain_stage,
-    gain_stage,
-    mix_tracks,
-    sidechain_duck,
-)
 from ..context import (
     audio_result,
     load_buffer,
@@ -34,6 +25,9 @@ from ..options import (
     OutputOption,
 )
 from ..output import CommandResult
+
+if TYPE_CHECKING:
+    from ...core import AudioBuffer
 
 mix_app = typer.Typer(no_args_is_help=True, help="Mixing, routing and automation.")
 automation_app = typer.Typer(no_args_is_help=True, help="Gain automation chains.")
@@ -56,6 +50,8 @@ def _load_tracks(files: list[Path]) -> dict[str, AudioBuffer]:
 
 
 def mix_gain_stage_impl(files: list[Path], target_rms_db: float = -18.0) -> CommandResult:
+    from ...mixing import gain_stage
+
     tracks = _load_tracks(files)
     gains = gain_stage(tracks, target_rms_db=target_rms_db)
     return CommandResult(
@@ -65,6 +61,8 @@ def mix_gain_stage_impl(files: list[Path], target_rms_db: float = -18.0) -> Comm
 
 
 def mix_analyze_impl(files: list[Path]) -> CommandResult:
+    from ...mixing import analyze_mix
+
     tracks = _load_tracks(files)
     data = analyze_mix(tracks)
     human = [
@@ -87,6 +85,8 @@ def mix_render_impl(
     target_rms_db: float | None = None,
     force: bool = False,
 ) -> CommandResult:
+    from ...mixing import mix_tracks
+
     tracks = _load_tracks(files)
     result = mix_tracks(tracks, target_rms_db=target_rms_db)
     write_buffer(result, out, force=force)
@@ -103,6 +103,8 @@ def mix_balance_impl(
     *,
     target_rms_db: float = -18.0,
 ) -> CommandResult:
+    from ...mixing import apply_gain_stage, gain_stage
+
     tracks = _load_tracks(files)
     gains = gain_stage(tracks, target_rms_db=target_rms_db)
     balanced = apply_gain_stage(tracks, target_rms_db=target_rms_db)
@@ -129,6 +131,8 @@ def mix_sidechain_impl(
     threshold_db: float = -30.0,
     force: bool = False,
 ) -> CommandResult:
+    from ...mixing import sidechain_duck
+
     trigger_buf = load_buffer(trigger)
     target_buf = load_buffer(target)
     result = sidechain_duck(
@@ -222,6 +226,8 @@ def mix_automation_apply_impl(
     *,
     force: bool = False,
 ) -> CommandResult:
+    from ...mixing import apply_automation
+
     ok, issues, parameter, default_db, points = _parse_automation_config(config)
     if not ok:
         raise CLIError("invalid automation config: " + "; ".join(issues), ExitCode.VALIDATION)

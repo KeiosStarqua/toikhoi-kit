@@ -7,12 +7,28 @@ programmatic use.
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import Any
+
+_NUMERIC_THREAD_ENV_VARS = (
+    "OMP_NUM_THREADS",
+    "OPENBLAS_NUM_THREADS",
+    "MKL_NUM_THREADS",
+    "NUMEXPR_NUM_THREADS",
+    "VECLIB_MAXIMUM_THREADS",
+)
+
+
+def _limit_numeric_threads() -> None:
+    """Default numeric libraries to one thread unless the environment overrides it."""
+    for name in _NUMERIC_THREAD_ENV_VARS:
+        os.environ.setdefault(name, "1")
 
 
 def main(argv: list[str] | None = None) -> None:
     """Console entry point for the `tk` CLI."""
+    _limit_numeric_threads()
     args = sys.argv[1:] if argv is None else argv
     if args == ["--version"]:
         from .. import __version__
