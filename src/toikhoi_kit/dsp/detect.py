@@ -63,11 +63,7 @@ def detect_silence(
     ends = np.flatnonzero(changes == -1)
     min_frames = max(1, round(minimum * buf.sample_rate))
     sr = buf.sample_rate
-    return [
-        (float(s / sr), float(e / sr))
-        for s, e in zip(starts, ends)
-        if e - s >= min_frames
-    ]
+    return [(float(s / sr), float(e / sr)) for s, e in zip(starts, ends) if e - s >= min_frames]
 
 
 def detect_transients(buffer: AudioBuffer, sensitivity: float = 0.5) -> list[float]:
@@ -83,9 +79,7 @@ def detect_transients(buffer: AudioBuffer, sensitivity: float = 0.5) -> list[flo
     while n_fft * 2 <= min(2048, buf.frames):
         n_fft *= 2
     hop = 256
-    envelope = librosa.onset.onset_strength(
-        y=mono, sr=buf.sample_rate, hop_length=hop, n_fft=n_fft
-    )
+    envelope = librosa.onset.onset_strength(y=mono, sr=buf.sample_rate, hop_length=hop, n_fft=n_fft)
     if envelope.size == 0 or not np.any(envelope > 0.0):
         return []
     # Higher sensitivity lowers the peak-picking delta threshold.

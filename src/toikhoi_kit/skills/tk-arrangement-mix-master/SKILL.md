@@ -42,9 +42,9 @@ song.add_section("intro", bars=8).add("keys", "pad")
 song.add_section("chorus_2", bars=16).add("drums", "sub_bass", "keys", "vocal").automate(
     track="keys", parameter="gain_db", value=-3.0, bar=8.0
 )
-issues = song.validate()          # empty list = valid
-ir = song.to_ir()                 # ArrangementIR: start_bar, start_time, tracks, automation
-song.automation_for("keys")       # automation points with absolute time in seconds
+issues = song.validate()  # empty list = valid
+ir = song.to_ir()  # ArrangementIR: start_bar, start_time, tracks, automation
+song.automation_for("keys")  # automation points with absolute time in seconds
 save_song(song, "arrangement.yaml")
 ```
 
@@ -60,9 +60,15 @@ tk mix sidechain kick.wav bass.wav --out bass_ducked.wav --depth-db -6
 ```
 
 ```python
-from toikhoi_kit.mixing import gain_stage, apply_gain_stage, sidechain_duck, apply_automation, mix_tracks
+from toikhoi_kit.mixing import (
+    gain_stage,
+    apply_gain_stage,
+    sidechain_duck,
+    apply_automation,
+    mix_tracks,
+)
 
-gains = gain_stage({"kick": kick, "bass": bass}, target_rms_db=-18.0)   # name -> dB gain
+gains = gain_stage({"kick": kick, "bass": bass}, target_rms_db=-18.0)  # name -> dB gain
 bass_ducked = sidechain_duck(bass, kick, depth_db=-6.0, attack_ms=5.0, release_ms=120.0)
 bass_auto = apply_automation(bass_ducked, [(0.0, 0.0), (1.0, -3.0)], parameter="gain_db")
 mix = mix_tracks({"kick": kick, "bass": bass_auto}, gains_db=gains)
@@ -85,7 +91,7 @@ tk qc arrangement arrangement.yaml
 ```python
 from toikhoi_kit.mastering import analyze_master, master, normalize_loudness, limit_peak
 
-before = analyze_master(mix)       # lufs, peak_db, true_peak_db, rms_db, duration, clipping
+before = analyze_master(mix)  # lufs, peak_db, true_peak_db, rms_db, duration, clipping
 final = master(mix, target_lufs=-14.0, ceiling_db=-1.0)
 final.save("renders/mix_master.wav")
 ```

@@ -84,7 +84,8 @@ When the user requests a durable behavior change, record it here or in the relev
 The package is `toikhoi_kit`, the CLI is `tk`. Never hardcode a song, vocal file, BPM, key,
 chord progression, Ardour session name or absolute local path in SDK code or presets.
 
-- Run tests with `uv run pytest`; CLI with `uv run tk ...`; lint with `uv run ruff check src tests`.
+- Run tests with `uv run pytest`; CLI with `uv run tk ...`; lint with `uv run ruff check src tests`
+  and format with `uv run ruff format src tests`.
 - Do not edit `pyproject.toml` / `uv.lock` unless you are the lead; ask for dependencies.
 - All audio uses `toikhoi_kit.core.AudioBuffer`: float32, shape `(channels, frames)`,
   non-destructive processing (methods return new buffers).

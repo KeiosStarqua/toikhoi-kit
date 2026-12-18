@@ -24,9 +24,7 @@ def onset_times(buffer: AudioBuffer, sensitivity: float = 0.5) -> np.ndarray:
     mono = buf.to_mono().data[0].astype(np.float32)
     n_fft = n_fft_for(buf.frames)
     hop = 256
-    envelope = librosa.onset.onset_strength(
-        y=mono, sr=buf.sample_rate, hop_length=hop, n_fft=n_fft
-    )
+    envelope = librosa.onset.onset_strength(y=mono, sr=buf.sample_rate, hop_length=hop, n_fft=n_fft)
     if envelope.size == 0 or not np.any(envelope > 0.0):
         return empty
     delta = 0.02 + 0.5 * (1.0 - sens)

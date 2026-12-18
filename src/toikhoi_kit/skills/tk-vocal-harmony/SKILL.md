@@ -88,7 +88,7 @@ Key facts:
 
 ```python
 write_midi("bass.mid", bass, bpm=134, program=33, ticks_per_beat=960)
-clip = read_midi("bass.mid")     # clip.bpm, clip.notes, clip.ticks_per_beat
+clip = read_midi("bass.mid")  # clip.bpm, clip.notes, clip.ticks_per_beat
 ```
 
 Drums written with `write_midi(..., is_drum=True)` use MIDI channel 10.

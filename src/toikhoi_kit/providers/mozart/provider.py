@@ -74,9 +74,7 @@ def _describe_error(err: dict[str, Any]) -> str:
     return text
 
 
-def _retry_delay(
-    response: httpx.Response | None, err: dict[str, Any], fallback: float
-) -> float:
+def _retry_delay(response: httpx.Response | None, err: dict[str, Any], fallback: float) -> float:
     values: list[Any] = []
     if response is not None:
         values.append(response.headers.get("Retry-After"))
@@ -143,9 +141,7 @@ class MozartProvider:
         file_values = _read_env_file(dotenv_path)
         api_key = os.environ.get("MOZART_API_KEY") or file_values.get("MOZART_API_KEY")
         if not api_key:
-            raise ProviderError(
-                "MOZART_API_KEY is not set in the environment or .env file."
-            )
+            raise ProviderError("MOZART_API_KEY is not set in the environment or .env file.")
         base_url = (
             os.environ.get("MOZART_API_BASE_URL")
             or file_values.get("MOZART_API_BASE_URL")
@@ -349,11 +345,7 @@ class MozartProvider:
             self.job_store.put(job)
             return job
 
-        key = (
-            idempotency_key
-            or os.environ.get("MOZART_IDEMPOTENCY_KEY")
-            or str(uuid.uuid4())
-        )
+        key = idempotency_key or os.environ.get("MOZART_IDEMPOTENCY_KEY") or str(uuid.uuid4())
         body = self._song_body(request)
         response = self._post(
             f"{self.base_url}/songs",
@@ -387,9 +379,7 @@ class MozartProvider:
         return job
 
     # ---- status / waiting ------------------------------------------------
-    def _apply_job_payload(
-        self, job: GenerationJob, data: dict[str, Any]
-    ) -> GenerationJob:
+    def _apply_job_payload(self, job: GenerationJob, data: dict[str, Any]) -> GenerationJob:
         status = data.get("status")
         fields: dict[str, Any] = {}
         if status == "succeeded":
@@ -505,8 +495,7 @@ class MozartProvider:
             delay = _retry_delay(response, err, retry_wait)
             if time.monotonic() + delay >= deadline:
                 raise ProviderError(
-                    f"Timed out waiting for Mozart job {job_id}: "
-                    f"{_describe_error(err)}",
+                    f"Timed out waiting for Mozart job {job_id}: {_describe_error(err)}",
                     status=status,
                     retryable=True,
                     job_id=job_id,
@@ -582,9 +571,7 @@ class MozartProvider:
         try:
             payload = response.json()
         except ValueError as exc:
-            raise ProviderError(
-                f"Download link for song {song_id} returned invalid JSON."
-            ) from exc
+            raise ProviderError(f"Download link for song {song_id} returned invalid JSON.") from exc
         url = payload.get("url") if isinstance(payload, dict) else None
         if not url:
             raise ProviderError(f"Download link for song {song_id} returned no url.")
@@ -607,9 +594,7 @@ class MozartProvider:
         tmp.replace(out)
         return out
 
-    def download(
-        self, job: GenerationJob | str, out_path: str | Path, fmt: str = "wav"
-    ) -> Path:
+    def download(self, job: GenerationJob | str, out_path: str | Path, fmt: str = "wav") -> Path:
         """Download all songs for a job.
 
         With a single song ``out_path`` is the file path (unless it is a
@@ -619,8 +604,7 @@ class MozartProvider:
         resolved = self._resolve_job(job)
         if resolved.status == "failed" or resolved.status == "cancelled":
             raise ProviderError(
-                f"Mozart job {resolved.id} {resolved.status}: "
-                f"{resolved.error or 'no details'}",
+                f"Mozart job {resolved.id} {resolved.status}: {resolved.error or 'no details'}",
                 job_id=resolved.id,
                 details=(resolved.model_extra or {}).get("error_details"),
             )
@@ -630,31 +614,24 @@ class MozartProvider:
             song_ids = self._song_ids(resolved)
         if resolved.status == "failed" or resolved.status == "cancelled":
             raise ProviderError(
-                f"Mozart job {resolved.id} {resolved.status}: "
-                f"{resolved.error or 'no details'}",
+                f"Mozart job {resolved.id} {resolved.status}: {resolved.error or 'no details'}",
                 job_id=resolved.id,
                 details=(resolved.model_extra or {}).get("error_details"),
             )
         if not song_ids:
-            raise ProviderError(
-                f"Mozart job {resolved.id} has no song_ids.", job_id=resolved.id
-            )
+            raise ProviderError(f"Mozart job {resolved.id} has no song_ids.", job_id=resolved.id)
         out = Path(out_path)
         if len(song_ids) == 1 and not out.is_dir() and out.suffix:
             path = self.download_song(song_ids[0], fmt, out)
         elif out.is_dir() or not out.suffix:
             out.mkdir(parents=True, exist_ok=True)
-            path = self.download_song(
-                song_ids[0], fmt, out / f"{resolved.id}-1.{fmt}"
-            )
+            path = self.download_song(song_ids[0], fmt, out / f"{resolved.id}-1.{fmt}")
             for index, song_id in enumerate(song_ids[1:], start=2):
                 self.download_song(song_id, fmt, out / f"{resolved.id}-{index}.{fmt}")
         else:
             path = self.download_song(song_ids[0], fmt, out)
             for index, song_id in enumerate(song_ids[1:], start=2):
-                self.download_song(
-                    song_id, fmt, out.with_name(f"{out.stem}-{index}{out.suffix}")
-                )
+                self.download_song(song_id, fmt, out.with_name(f"{out.stem}-{index}{out.suffix}"))
         outputs = list(resolved.outputs)
         if str(path) not in outputs:
             outputs.append(str(path))
@@ -689,8 +666,7 @@ class MozartProvider:
             )
         if resolved.status == "failed" or resolved.status == "cancelled":
             raise ProviderError(
-                f"Mozart job {resolved.id} {resolved.status}: "
-                f"{resolved.error or 'no details'}",
+                f"Mozart job {resolved.id} {resolved.status}: {resolved.error or 'no details'}",
                 job_id=resolved.id,
                 details=(resolved.model_extra or {}).get("error_details"),
             )

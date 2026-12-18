@@ -100,7 +100,11 @@ class AudioBuffer:
 
     @property
     def rms(self) -> float:
-        return float(np.sqrt(np.mean(np.square(self.data, dtype=np.float64)))) if self.data.size else 0.0
+        return (
+            float(np.sqrt(np.mean(np.square(self.data, dtype=np.float64))))
+            if self.data.size
+            else 0.0
+        )
 
     @property
     def rms_db(self) -> float:
@@ -188,7 +192,9 @@ class AudioBuffer:
     def to_mono(self) -> AudioBuffer:
         if self.channels == 1:
             return self.copy()
-        return self._like(self.data.mean(axis=0, keepdims=True, dtype=np.float64).astype(np.float32))
+        return self._like(
+            self.data.mean(axis=0, keepdims=True, dtype=np.float64).astype(np.float32)
+        )
 
     def to_stereo(self) -> AudioBuffer:
         if self.channels == 2:

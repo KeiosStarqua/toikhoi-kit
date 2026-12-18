@@ -99,9 +99,7 @@ def envelope_follow(
     return np.asarray(np.maximum(env, 0.0), dtype=np.float32)
 
 
-def apply_envelope(
-    buffer: AudioBuffer, envelope: np.ndarray, amount: float = 1.0
-) -> AudioBuffer:
+def apply_envelope(buffer: AudioBuffer, envelope: np.ndarray, amount: float = 1.0) -> AudioBuffer:
     """Multiply audio by a mono envelope; ``amount`` blends dry (0) to wet (1)."""
     buf = ensure_buffer(buffer)
     mix = validate_unit(amount, "amount")

@@ -115,7 +115,9 @@ def _mute_xml(session_file: Path, mute_routes: Sequence[str]) -> None:
                 control.set("value", "1")
     ET.indent(tree, space="  ")
     xml = ET.tostring(root, encoding="unicode").replace(" />", "/>")
-    session_file.write_text('<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n", encoding="utf-8")
+    session_file.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n", encoding="utf-8"
+    )
 
 
 def _execute(command: list[str], out_path: str | Path, timeout: float | None) -> Path:

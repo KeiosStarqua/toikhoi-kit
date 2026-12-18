@@ -8,12 +8,8 @@ from ..core import AudioBuffer
 from ._util import ensure_buffer
 
 _FLAT_NAMES = ("C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B")
-_MAJOR_PROFILE = np.array(
-    [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88]
-)
-_MINOR_PROFILE = np.array(
-    [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
-)
+_MAJOR_PROFILE = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
+_MINOR_PROFILE = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
 
 
 def _correlation(a: np.ndarray, b: np.ndarray) -> float:
@@ -45,9 +41,7 @@ def estimate_key(buffer: AudioBuffer) -> str:
         warnings.filterwarnings(
             "ignore", message=r"n_fft=\d+ is too large for input signal", category=UserWarning
         )
-        chroma = librosa.feature.chroma_cqt(
-            y=mono, sr=buf.sample_rate, hop_length=hop
-        )
+        chroma = librosa.feature.chroma_cqt(y=mono, sr=buf.sample_rate, hop_length=hop)
     profile = chroma.mean(axis=1).astype(np.float64)
     if float(np.sum(profile)) <= 1e-12:
         return "C major"

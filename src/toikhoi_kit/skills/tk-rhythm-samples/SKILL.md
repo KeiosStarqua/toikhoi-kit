@@ -30,9 +30,9 @@ pattern = pattern.kick([0, 10, 16, 26]).snare([8, 24]).hihat(range(0, 32, 2))
 # humanize returns a NEW pattern; assign it.
 pattern = pattern.humanize(timing_ms=8, velocity_percent=12, seed=42)
 
-notes = pattern.events()          # toikhoi_kit.midi.Note list, beats domain
+notes = pattern.events()  # toikhoi_kit.midi.Note list, beats domain
 pattern.export_midi("drums.mid")  # channel 10, 960 PPQ by default
-audio = pattern.render()          # 48 kHz stereo AudioBuffer, deterministic synthesis
+audio = pattern.render()  # 48 kHz stereo AudioBuffer, deterministic synthesis
 audio.save("drums.wav")
 ```
 
@@ -92,7 +92,7 @@ clips = sample.chop(mode="transients", min_length_s=0.05)
 
 for i, clip in enumerate(clips, 1):
     clip = clip.remove_dc_offset().apply_edge_fades(ms=3.0)
-    issues = clip.validate()     # clipping, silence, too short, non-finite, metadata mismatch
+    issues = clip.validate()  # clipping, silence, too short, non-finite, metadata mismatch
     clip.buffer.save(f"chops/loop_{i:02d}.wav")
 ```
 

@@ -48,7 +48,9 @@ class SampleRegistry:
                 metadata = SampleMetadata.model_validate(entry)
                 self._items[metadata.id] = metadata
 
-    def register(self, sample: Sample | SampleMetadata, *, overwrite: bool = False) -> SampleMetadata:
+    def register(
+        self, sample: Sample | SampleMetadata, *, overwrite: bool = False
+    ) -> SampleMetadata:
         """Add a sample's metadata; updates ``path`` from ``Sample.path`` when set."""
         if isinstance(sample, Sample):
             metadata = sample.metadata.model_copy(deep=True)

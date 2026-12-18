@@ -134,9 +134,7 @@ class ArdourSession:
         """List playlist regions, optionally filtered by track name."""
         return list_regions(self, track=track)
 
-    def region_at_time(
-        self, seconds: float, track: str | None = None
-    ) -> RegionInfo | None:
+    def region_at_time(self, seconds: float, track: str | None = None) -> RegionInfo | None:
         """Return the first region covering timeline ``seconds``."""
         return region_at_time(self, seconds, track=track)
 
@@ -153,9 +151,7 @@ class ArdourSession:
             )
             end_raw = location.get("end")
             end_sc = (
-                parse_ardour_time(
-                    end_raw, bpm=self.bpm, superclocks_per_second=sps
-                )
+                parse_ardour_time(end_raw, bpm=self.bpm, superclocks_per_second=sps)
                 if end_raw
                 else start_sc
             )
@@ -164,9 +160,7 @@ class ArdourSession:
             except ValueError:
                 location_id = 0
             flags = tuple(
-                flag.strip()
-                for flag in (location.get("flags") or "").split(",")
-                if flag.strip()
+                flag.strip() for flag in (location.get("flags") or "").split(",") if flag.strip()
             )
             markers.append(
                 MarkerInfo(
@@ -187,19 +181,13 @@ class ArdourSession:
 
     def markers(self) -> list[MarkerInfo]:
         """List user markers (``IsMark``) and section ranges (``IsRangeMarker``)."""
-        return [
-            marker
-            for marker in self.locations()
-            if marker.is_mark or marker.is_range_marker
-        ]
+        return [marker for marker in self.locations() if marker.is_mark or marker.is_range_marker]
 
     def plugins(self, track: str | None = None) -> list[PluginInfo]:
         """Best-effort list of inserted route processors (e.g. LV2 plug-ins)."""
         return list_plugins(self, track=track)
 
-    def automation(
-        self, track: str, parameter: str = "gain"
-    ) -> list[Any]:
+    def automation(self, track: str, parameter: str = "gain") -> list[Any]:
         """Parse stored automation points for a track parameter."""
         return track_automation(self, track, parameter=parameter)
 

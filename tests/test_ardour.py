@@ -348,7 +348,9 @@ def test_timestamp_postfix():
 
     moment = datetime(2026, 12, 18, 9, 30, 0)
     assert timestamp_suffix(moment) == "20261218-093000"
-    assert timestamped_path("out/v6_final.wav", "20261218-093000") == Path("out/v6_final_20261218-093000.wav")
+    assert timestamped_path("out/v6_final.wav", "20261218-093000") == Path(
+        "out/v6_final_20261218-093000.wav"
+    )
 
 
 def test_render_mute_routes_restores_session(
@@ -362,7 +364,7 @@ def test_render_mute_routes_restores_session(
     fake = tmp_path / "fake-ardour-export"
     fake.write_text(
         "#!/bin/sh\n"
-        "cp \"$5/demo.ardour\" \"$SNAPSHOT\"\n"
+        'cp "$5/demo.ardour" "$SNAPSHOT"\n'
         "printf '<instant>export</instant>' > \"$5/instant.xml\"\n"
         "exit 0\n"
     )

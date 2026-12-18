@@ -94,8 +94,7 @@ def test_dry_run_estimate_and_context(tmp_path: Path) -> None:
     assert estimate == {"credits_required": 25, "balance": 100, "balance_after": 75}
     assert bodies[0]["dry_run"] is True
     assert bodies[0]["prompt"] == (
-        "late night groove (instrument: bass; style: r&b; bpm: 134; "
-        "key: Db major; bars: 8)"
+        "late night groove (instrument: bass; style: r&b; bpm: 134; key: Db major; bars: 8)"
     )
     assert bodies[0]["instrumental"] is True
     assert bodies[0]["duration_seconds"] == 30
@@ -112,9 +111,7 @@ def test_dry_run_estimate_and_context(tmp_path: Path) -> None:
     assert len(bodies) == 2
 
     with pytest.raises(ProviderError):
-        provider.generate(
-            MusicRequest(prompt="x", instrumental=True, lyrics="la la"), dry_run=True
-        )
+        provider.generate(MusicRequest(prompt="x", instrumental=True, lyrics="la la"), dry_run=True)
 
 
 def test_submit_wait_download_and_store(tmp_path: Path) -> None:

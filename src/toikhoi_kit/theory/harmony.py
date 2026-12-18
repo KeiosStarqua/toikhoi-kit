@@ -29,8 +29,34 @@ COMMON_PROGRESSIONS: tuple[tuple[str, ...], ...] = (
 )
 DEFAULT_PROGRESSION = COMMON_PROGRESSIONS[0]
 
-_MAJOR_DEGREE_LABELS = ("I", "bII", "II", "bIII", "III", "IV", "bV", "V", "bVI", "VI", "bVII", "VII")
-_MINOR_DEGREE_LABELS = ("I", "bII", "II", "III", "#III", "IV", "#IV", "V", "VI", "#VI", "VII", "#VII")
+_MAJOR_DEGREE_LABELS = (
+    "I",
+    "bII",
+    "II",
+    "bIII",
+    "III",
+    "IV",
+    "bV",
+    "V",
+    "bVI",
+    "VI",
+    "bVII",
+    "VII",
+)
+_MINOR_DEGREE_LABELS = (
+    "I",
+    "bII",
+    "II",
+    "III",
+    "#III",
+    "IV",
+    "#IV",
+    "V",
+    "VI",
+    "#VI",
+    "VII",
+    "#VII",
+)
 _MINOR_QUALITIES = frozenset({"m", "m7", "m7b5", "m6", "dim", "dim7"})
 
 
@@ -295,7 +321,9 @@ class HarmonyEngine:
         notes.sort(key=lambda n: (n.start, n.pitch))
         return notes
 
-    def generate_voicings(self, chord: str | Chord, inversion: int = 0, octave: int = 4) -> list[int]:
+    def generate_voicings(
+        self, chord: str | Chord, inversion: int = 0, octave: int = 4
+    ) -> list[int]:
         """Return closed-position MIDI pitches for ``chord`` with ``inversion`` applied."""
         if octave < -1 or octave > 8:
             raise ValueError("octave must be between -1 and 8")

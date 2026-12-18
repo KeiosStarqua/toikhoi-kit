@@ -47,9 +47,7 @@ def test_vocal_analyze_synthetic_segments(tmp_path):
 
     assert len(report.phrases) >= 2
     assert all(isinstance(r, TimeRegion) for r in report.phrases)
-    assert any(
-        r.start <= 0.35 and r.end >= 0.5 for r in report.silence_regions
-    )
+    assert any(r.start <= 0.35 and r.end >= 0.5 for r in report.silence_regions)
     assert report.high_intensity_regions
     loud_region = max(report.high_intensity_regions, key=lambda r: r.end - r.start)
     assert loud_region.start >= 0.45  # the loud second note, not the quiet one

@@ -198,11 +198,7 @@ class VocalAnalyzer:
             y = np.nan_to_num(y, nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
         duration = float(y.size) / sr
 
-        if (
-            y.size == 0
-            or duration < cls.MIN_DURATION
-            or float(np.max(np.abs(y))) <= 1e-6
-        ):
+        if y.size == 0 or duration < cls.MIN_DURATION or float(np.max(np.abs(y))) <= 1e-6:
             return cls._empty_report(duration, sr, bpm, key)
 
         # ---- frame-wise RMS energy ------------------------------------
@@ -328,10 +324,11 @@ class VocalAnalyzer:
                 )
             )
         if not suggested_sections and phrases:
+
             def _phrase_energy(region: TimeRegion) -> float:
                 i0 = int(region.start * sr / hop_length)
                 i1 = max(i0 + 1, round(region.end * sr / hop_length))
-                segment = rms_db[i0:min(i1, n_frames)]
+                segment = rms_db[i0 : min(i1, n_frames)]
                 return float(np.mean(segment)) if segment.size else float("-inf")
 
             loudest = max(phrases, key=_phrase_energy)

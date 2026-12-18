@@ -17,9 +17,7 @@ GAIN_STAGE_MAX_DB = 24.0
 SILENCE_RMS_DB = -100.0
 
 
-def gain_stage(
-    tracks: Mapping[str, AudioBuffer], target_rms_db: float = -18.0
-) -> dict[str, float]:
+def gain_stage(tracks: Mapping[str, AudioBuffer], target_rms_db: float = -18.0) -> dict[str, float]:
     """Return per-track gain in dB to bring RMS to ``target_rms_db``.
 
     Silent/empty tracks get 0 dB; gains are clamped to [-24, +24] dB.

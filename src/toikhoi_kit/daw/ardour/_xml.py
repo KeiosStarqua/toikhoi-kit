@@ -47,13 +47,9 @@ def parse_ardour_length(
     if value is None:
         raise ValueError("missing Ardour length value")
     main, sep, position = str(value).partition("@")
-    length = parse_ardour_time(
-        main, bpm=bpm, superclocks_per_second=superclocks_per_second
-    )
+    length = parse_ardour_time(main, bpm=bpm, superclocks_per_second=superclocks_per_second)
     pos = (
-        parse_ardour_time(
-            position, bpm=bpm, superclocks_per_second=superclocks_per_second
-        )
+        parse_ardour_time(position, bpm=bpm, superclocks_per_second=superclocks_per_second)
         if sep and position
         else None
     )

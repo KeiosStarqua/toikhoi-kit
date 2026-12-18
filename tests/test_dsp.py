@@ -82,7 +82,7 @@ def test_dynamics_compress_limit_gate():
     limited = dsp.limit(peaking, ceiling_db=-6.0)
     assert limited.peak_db == pytest.approx(-6.0, abs=1e-3)
     assert limited.data[0, 0] == pytest.approx(0.5)
-    assert limited.data[0, 1] == pytest.approx(-10 ** (-6 / 20), rel=1e-4)
+    assert limited.data[0, 1] == pytest.approx(-(10 ** (-6 / 20)), rel=1e-4)
     assert np.allclose(dsp.limit(peaking, 10.0).data, peaking.data)
 
     loud_noise = AudioBuffer.noise(0.5, sr=8000, seed=0).with_gain(20.0)
@@ -119,9 +119,7 @@ def test_envelope_adsr_follow_apply():
     assert env.max() == pytest.approx(1.0, abs=1e-4)
     assert env[500] == pytest.approx(0.5, abs=1e-4)
     assert env[-1] == pytest.approx(0.0)
-    ms_env = dsp.adsr(
-        100, attack_ms=10, decay_ms=10, sustain=0.5, release_ms=10, sample_rate=1000
-    )
+    ms_env = dsp.adsr(100, attack_ms=10, decay_ms=10, sustain=0.5, release_ms=10, sample_rate=1000)
     s_env = dsp.adsr(100, 0.01, 0.01, 0.5, 0.01, sample_rate=1000)
     assert np.allclose(ms_env, s_env)
     assert dsp.adsr(0, sample_rate=1000).size == 0
@@ -170,9 +168,7 @@ def test_spatial_pan_mid_side_and_width():
     assert right.peak == pytest.approx(0.5, rel=1e-3)
     assert np.max(np.abs(left.data[1])) < 1e-6
     assert np.max(np.abs(right.data[0])) < 1e-6
-    assert center.data[0, 100] == pytest.approx(
-        mono.data[0, 100] * np.sqrt(0.5), rel=1e-3
-    )
+    assert center.data[0, 100] == pytest.approx(mono.data[0, 100] * np.sqrt(0.5), rel=1e-3)
     assert np.allclose(center.data[0], center.data[1])
     with pytest.raises(ValueError):
         dsp.pan(mono, 1.5)
@@ -303,9 +299,7 @@ def test_detection_clipping_silence_transients():
     assert spans[2] == pytest.approx((0.55, 0.6), abs=1e-4)
     assert len(dsp.detect_silence(gapped, min_duration=0.08)) == 2
     assert dsp.detect_silence(AudioBuffer.silence(0.02, sr=8000)) == []
-    short_silence = dsp.detect_silence(
-        AudioBuffer.silence(0.02, sr=8000), min_duration=0.01
-    )
+    short_silence = dsp.detect_silence(AudioBuffer.silence(0.02, sr=8000), min_duration=0.01)
     assert len(short_silence) == 1
     assert short_silence[0][0] == pytest.approx(0.0)
     assert short_silence[0][1] == pytest.approx(0.02, abs=1e-4)

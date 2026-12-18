@@ -35,9 +35,7 @@ def tempo(buffer: AudioBuffer, start_bpm: float = 120.0) -> TempoResult:
     mono = buf.to_mono().data[0].astype(np.float32)
     hop = 256 if buf.sample_rate <= 24000 else 512
     n_fft = n_fft_for(buf.frames)
-    envelope = librosa.onset.onset_strength(
-        y=mono, sr=buf.sample_rate, hop_length=hop, n_fft=n_fft
-    )
+    envelope = librosa.onset.onset_strength(y=mono, sr=buf.sample_rate, hop_length=hop, n_fft=n_fft)
     bpm_value, beats = librosa.beat.beat_track(
         onset_envelope=envelope,
         sr=buf.sample_rate,

@@ -92,8 +92,7 @@ def automation_to_superclocks(
 def automation_events_text(points: Iterable[PointLike]) -> str:
     """Render points as Ardour ``AutomationList`` events text."""
     return "\n".join(
-        f"a{superclocks} {value}"
-        for superclocks, value in automation_to_superclocks(points)
+        f"a{superclocks} {value}" for superclocks, value in automation_to_superclocks(points)
     )
 
 

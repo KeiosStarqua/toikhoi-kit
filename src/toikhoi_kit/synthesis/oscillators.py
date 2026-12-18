@@ -113,9 +113,9 @@ def synth_note(
     makers = {"sine": sine, "saw": saw, "square": square}
     if waveform == "noise":
         frames = round(duration_s * sample_rate)
-        raw = np.clip(
-            np.random.default_rng(0).standard_normal(frames) * 0.25, -1.0, 1.0
-        ).astype(np.float32)[np.newaxis, :]
+        raw = np.clip(np.random.default_rng(0).standard_normal(frames) * 0.25, -1.0, 1.0).astype(
+            np.float32
+        )[np.newaxis, :]
         buf = AudioBuffer(raw, sample_rate)
     elif waveform in makers:
         buf = makers[waveform](freq, duration_s, sample_rate)

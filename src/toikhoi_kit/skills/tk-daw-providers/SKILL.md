@@ -30,9 +30,11 @@ from toikhoi_kit.core import MusicRequest
 from toikhoi_kit.providers import MozartProvider, ProviderError
 
 provider = MozartProvider.from_env()
-request = MusicRequest(prompt="warm Rhodes loop", instrument="rhodes", bpm=134, key="Db major", bars=8)
-estimate = provider.estimate(request)            # check credits/balance; spends nothing
-job = provider.generate(request)                 # POST /songs; persisted in JobStore
+request = MusicRequest(
+    prompt="warm Rhodes loop", instrument="rhodes", bpm=134, key="Db major", bars=8
+)
+estimate = provider.estimate(request)  # check credits/balance; spends nothing
+job = provider.generate(request)  # POST /songs; persisted in JobStore
 paths = provider.wait_and_download(job, "generated/", fmt="wav", timeout=900)
 ```
 
@@ -84,13 +86,13 @@ cleanly if any referenced source is unresolved. Source sessions are never modifi
 ```python
 from toikhoi_kit.daw.ardour import ArdourSession, copy_session, render_session
 
-session = ArdourSession("v6")             # directory with v6.ardour
-info = session.inspect()                  # name, bpm, sample_rate, tracks, markers, summary
+session = ArdourSession("v6")  # directory with v6.ardour
+info = session.inspect()  # name, bpm, sample_rate, tracks, markers, summary
 tracks = session.tracks()
 regions = session.regions(track="Drums")
-markers = session.markers()               # user marks + section ranges
+markers = session.markers()  # user marks + section ranges
 plugins = session.plugins(track="Vocal")
-new_xml = copy_session("v6", "v7")        # returns v7/v7.ardour
+new_xml = copy_session("v6", "v7")  # returns v7/v7.ardour
 print(render_session("v7", "renders/v7.wav", bits=24))  # runs ardour9-export
 ```
 

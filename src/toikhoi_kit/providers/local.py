@@ -131,9 +131,7 @@ class LocalProvider:
         self.job_store.put(resolved)
         return [path]
 
-    def download(
-        self, job: GenerationJob | str, out_path: str | Path, fmt: str = "wav"
-    ) -> Path:
+    def download(self, job: GenerationJob | str, out_path: str | Path, fmt: str = "wav") -> Path:
         if fmt != "wav":
             raise ProviderError(f"LocalProvider only writes wav, not {fmt!r}")
         resolved = self._resolve(job)

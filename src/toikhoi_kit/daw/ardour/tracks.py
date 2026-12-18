@@ -85,9 +85,7 @@ def _playlists_by_track(root: ET.Element) -> dict[int, ET.Element]:
     return mapping
 
 
-def _playlist_for_route(
-    route: ET.Element, playlists: dict[int, ET.Element]
-) -> ET.Element | None:
+def _playlist_for_route(route: ET.Element, playlists: dict[int, ET.Element]) -> ET.Element | None:
     try:
         route_id = int(route.get("id", ""))
     except ValueError:

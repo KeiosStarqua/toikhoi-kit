@@ -16,12 +16,27 @@ Owns all library modules under `src/toikhoi_kit/`. Tests live in `tests/`; YAML 
 
 ```python
 from toikhoi_kit.core import (
-    AudioBuffer, TempoMap, SampleMetadata, MusicRequest, GenerationJob,
-    ArrangementIR, AutomationPoint, AudioInfo,
-    SAMPLE_RATE, PPQ, SUPERCLOCK_PER_SECOND,
-    seconds_to_samples, samples_to_seconds, beats_to_seconds, seconds_to_beats,
-    beats_to_samples, bars_to_samples, seconds_to_superclocks,
-    superclocks_to_seconds, seconds_to_ticks, mix_buffers,
+    AudioBuffer,
+    TempoMap,
+    SampleMetadata,
+    MusicRequest,
+    GenerationJob,
+    ArrangementIR,
+    AutomationPoint,
+    AudioInfo,
+    SAMPLE_RATE,
+    PPQ,
+    SUPERCLOCK_PER_SECOND,
+    seconds_to_samples,
+    samples_to_seconds,
+    beats_to_seconds,
+    seconds_to_beats,
+    beats_to_samples,
+    bars_to_samples,
+    seconds_to_superclocks,
+    superclocks_to_seconds,
+    seconds_to_ticks,
+    mix_buffers,
 )
 ```
 
@@ -91,6 +106,7 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 
 - `uv run pytest tests/test_<area>*.py`
 - `uv run ruff check src tests`
+- `uv run ruff format --check src tests`
 - `uv run mypy src/toikhoi_kit`
 
 ## Child DOX Index

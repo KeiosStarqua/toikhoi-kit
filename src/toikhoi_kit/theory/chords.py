@@ -312,7 +312,7 @@ def parse_roman(numeral: str, key_info: KeyInfo) -> str:
     root_name = key_info.spell_pc(root_pc)
 
     suffix = suffix.strip()
-    if suffix in ("", ):
+    if suffix in ("",):
         quality = "maj" if roman_raw.isupper() else "m"
     elif suffix in ("°", "o", "dim"):
         quality = "dim"

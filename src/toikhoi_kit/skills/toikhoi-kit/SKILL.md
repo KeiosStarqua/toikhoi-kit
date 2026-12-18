@@ -79,7 +79,9 @@ from toikhoi_kit.arrangement import Song, save_song
 from toikhoi_kit.mastering import analyze_master
 
 buf = AudioBuffer.load("vocal.wav")
-processed = Chain([HighPass(90), Compressor(threshold_db=-20, ratio=3), Reverb(wet=0.1)]).process(buf)
+processed = Chain([HighPass(90), Compressor(threshold_db=-20, ratio=3), Reverb(wet=0.1)]).process(
+    buf
+)
 report = VocalAnalyzer.analyze("vocal.wav", bpm=120, key="C major")
 print(report.to_dict())
 print(analyze_master(processed))

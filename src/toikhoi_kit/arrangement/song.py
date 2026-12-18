@@ -40,9 +40,7 @@ class Section:
 
     def automate(self, track: str, parameter: str, value: float, bar: float = 0.0) -> Section:
         """Append an automation point at a bar offset (0 = section start)."""
-        self.automation.append(
-            {"track": track, "parameter": parameter, "value": value, "bar": bar}
-        )
+        self.automation.append({"track": track, "parameter": parameter, "value": value, "bar": bar})
         return self
 
 
@@ -254,9 +252,7 @@ class Song:
                 if not isinstance(bar, (int, float)) or isinstance(bar, bool):
                     issues.append(f"section {section.name!r}: automation bar must be numeric")
                 elif bar < 0 or bar > section.bars:
-                    issues.append(
-                        f"section {section.name!r}: automation bar {bar} out of range"
-                    )
+                    issues.append(f"section {section.name!r}: automation bar {bar} out of range")
         return issues
 
     def validate_or_raise(self) -> None:
@@ -325,7 +321,9 @@ def _norm_automation(points: list[dict[str, Any]]) -> list[tuple[Any, Any, float
     return normalized
 
 
-def _diff_automation(section_name: str, old: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[str]:
+def _diff_automation(
+    section_name: str, old: list[dict[str, Any]], new: list[dict[str, Any]]
+) -> list[str]:
     old_norm = _norm_automation(old)
     new_norm = _norm_automation(new)
     if old_norm == new_norm:
@@ -388,9 +386,7 @@ def diff_arrangements(
             continue
         other = new.section(section.name)
         if section.bars != other.bars:
-            changes.append(
-                f"section {section.name!r}: bars {section.bars} -> {other.bars}"
-            )
+            changes.append(f"section {section.name!r}: bars {section.bars} -> {other.bars}")
         added_tracks = [track for track in other.tracks if track not in section.tracks]
         removed_tracks = [track for track in section.tracks if track not in other.tracks]
         if added_tracks:

@@ -44,9 +44,7 @@ def energy_curve(buffer: AudioBuffer, hop_length: int = 512) -> EnergyCurve:
 
     mono = buf.to_mono().data[0].astype(np.float32)
     frame_length = max(2, hop * 2)
-    rms = librosa.feature.rms(
-        y=mono, frame_length=frame_length, hop_length=hop, center=True
-    )[0]
+    rms = librosa.feature.rms(y=mono, frame_length=frame_length, hop_length=hop, center=True)[0]
     rms_db = np.maximum(20.0 * np.log10(np.maximum(rms.astype(np.float64), 1e-6)), -120.0)
     times = frame_times(rms_db.size, buf.sample_rate, hop)
     return EnergyCurve(times, rms_db)
@@ -79,8 +77,6 @@ def spectral_flatness(buffer: AudioBuffer, hop_length: int = 512) -> SpectralRes
 
     mono = buf.to_mono().data[0].astype(np.float32)
     n_fft = n_fft_for(buf.frames)
-    values = librosa.feature.spectral_flatness(
-        y=mono, n_fft=n_fft, hop_length=hop
-    )[0]
+    values = librosa.feature.spectral_flatness(y=mono, n_fft=n_fft, hop_length=hop)[0]
     values = np.asarray(values, dtype=np.float64)
     return SpectralResult(frame_times(values.size, buf.sample_rate, hop), values)

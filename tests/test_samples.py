@@ -140,7 +140,9 @@ def test_transforms_and_validation():
     assert np.allclose(cleaned.buffer.data, 0.0)
     assert np.allclose(sample.buffer.data, 0.25)
 
-    tone = Sample.from_buffer(_tone(220, 0.5, sr, peak=0.5), SampleMetadata(id="tone", sample_rate=sr))
+    tone = Sample.from_buffer(
+        _tone(220, 0.5, sr, peak=0.5), SampleMetadata(id="tone", sample_rate=sr)
+    )
     assert tone.validate() == []
     faded = tone.apply_edge_fades(10.0)
     assert abs(faded.buffer.data[0, 0]) < 1e-6

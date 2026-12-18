@@ -45,7 +45,9 @@ def test_oscillators_and_noise():
         assert buf.sample_rate == sr
         assert buf.frames == 2000
         assert buf.peak <= 1.001
-    assert np.allclose(sine(220, 0.1, sr).data, np.sin(2 * np.pi * 220 * np.arange(800) / sr), atol=1e-5)
+    assert np.allclose(
+        sine(220, 0.1, sr).data, np.sin(2 * np.pi * 220 * np.arange(800) / sr), atol=1e-5
+    )
     n1 = noise(0.1, sr, seed=3)
     n2 = noise(0.1, sr, seed=3)
     n3 = noise(0.1, sr, seed=4)
@@ -74,7 +76,18 @@ def test_synth_note_waveforms_and_envelope():
 
 def test_drum_hit_kinds_deterministic_and_scaled():
     sr = 8000
-    for kind in ("kick", "snare", "clap", "hihat", "open_hat", "crash", "ride", "tom", "tom_low", "rim"):
+    for kind in (
+        "kick",
+        "snare",
+        "clap",
+        "hihat",
+        "open_hat",
+        "crash",
+        "ride",
+        "tom",
+        "tom_low",
+        "rim",
+    ):
         a = drum_hit(kind, sample_rate=sr, velocity=100, seed=7)
         b = drum_hit(kind, sample_rate=sr, velocity=100, seed=7)
         assert isinstance(a, AudioBuffer) and a.channels == 1

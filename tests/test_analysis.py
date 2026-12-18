@@ -197,7 +197,9 @@ def test_waveform_boundary_qc_flags_clicks_and_clipping():
 def test_scan_waveforms_directory(tmp_path):
     sr = 8000
     t = np.arange(4000, dtype=np.float32) / sr
-    AudioBuffer((0.3 * np.sin(2 * np.pi * 220 * t))[None, :], sr).edge_fades(20).save(tmp_path / "good.wav")
+    AudioBuffer((0.3 * np.sin(2 * np.pi * 220 * t))[None, :], sr).edge_fades(20).save(
+        tmp_path / "good.wav"
+    )
     AudioBuffer((0.3 * np.sin(2 * np.pi * 220 * t))[None, :], sr).save(tmp_path / "bad.wav")
     report = analysis.scan_waveforms([tmp_path])
     assert report["summary"]["files"] == 2

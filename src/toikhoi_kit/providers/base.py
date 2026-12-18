@@ -97,11 +97,7 @@ class JobStore:
         payload = json.loads(self.path.read_text(encoding="utf-8"))
         raw = payload.get("jobs", payload) if isinstance(payload, dict) else {}
         self._jobs = {str(k): v for k, v in raw.items() if isinstance(v, dict)}
-        return {
-            key: job
-            for key in sorted(self._jobs)
-            if (job := self.get(key)) is not None
-        }
+        return {key: job for key in sorted(self._jobs) if (job := self.get(key)) is not None}
 
     def save(self) -> None:
         """Atomically write the current jobs to ``self.path``."""
@@ -129,9 +125,7 @@ class JobStore:
 
     def list(self) -> list[GenerationJob]:
         """List all stored jobs ordered by id."""
-        return [
-            GenerationJob.model_validate(self._jobs[key]) for key in sorted(self._jobs)
-        ]
+        return [GenerationJob.model_validate(self._jobs[key]) for key in sorted(self._jobs)]
 
 
 __all__ = ["JobStore", "MusicProvider", "MusicRequest", "ProviderError"]

@@ -115,7 +115,9 @@ def test_from_dict_accepts_mapping_sections_and_ir_shape():
     with pytest.raises(ValueError):
         Song.from_dict({"bpm": 0, "sections": []})
     with pytest.raises(ValueError):
-        Song.from_dict({"bpm": 120, "sections": [{"name": "a", "bars": 4}, {"name": "a", "bars": 4}]})
+        Song.from_dict(
+            {"bpm": 120, "sections": [{"name": "a", "bars": 4}, {"name": "a", "bars": 4}]}
+        )
 
 
 def test_song_validation_rules():

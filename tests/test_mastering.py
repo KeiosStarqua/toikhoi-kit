@@ -15,7 +15,9 @@ from toikhoi_kit.mastering import (
 )
 
 
-def _sine(amplitude: float, seconds: float = 1.0, sr: int = 16000, freq: float = 440.0) -> AudioBuffer:
+def _sine(
+    amplitude: float, seconds: float = 1.0, sr: int = 16000, freq: float = 440.0
+) -> AudioBuffer:
     frames = max(1, round(seconds * sr))
     t = np.arange(frames, dtype=np.float32) / sr
     wave = (amplitude * np.sin(2 * np.pi * freq * t)).astype(np.float32)

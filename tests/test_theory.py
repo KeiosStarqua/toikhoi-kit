@@ -151,9 +151,7 @@ def test_generate_bassline_patterns():
         engine.generate_bassline(["C"], bars_per_chord=0)
 
     # 3/4 meter: one bar per chord, root + fifth split the bar in half.
-    waltz = HarmonyEngine("C major", beats_per_bar=3).generate_bassline(
-        ["C"], pattern="root_fifth"
-    )
+    waltz = HarmonyEngine("C major", beats_per_bar=3).generate_bassline(["C"], pattern="root_fifth")
     assert [(n.start, n.duration) for n in waltz] == [(0.0, 1.5), (1.5, 1.5)]
 
 
@@ -197,9 +195,12 @@ def test_transpose_engine_and_progressions():
 
     c_engine = HarmonyEngine("C major")
     assert c_engine.to_key(["C", "G", "Am", "F"], "D major") == ["D", "A", "Bm", "G"]
-    assert HarmonyEngine("Db major").to_key(
-        ["Dbmaj7", "Ab", "Bbm7", "Gbmaj7"], "C major"
-    ) == ["Cmaj7", "G", "Am7", "Fmaj7"]
+    assert HarmonyEngine("Db major").to_key(["Dbmaj7", "Ab", "Bbm7", "Gbmaj7"], "C major") == [
+        "Cmaj7",
+        "G",
+        "Am7",
+        "Fmaj7",
+    ]
     assert c_engine.transpose_progression(["C", "G", "Am", "F"], 2) == [
         "D",
         "A",

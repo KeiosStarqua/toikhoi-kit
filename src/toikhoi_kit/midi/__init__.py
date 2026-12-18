@@ -72,7 +72,9 @@ def write_midi(
     for n in notes:
         on = round(n.start * ticks_per_beat)
         off = round(n.end * ticks_per_beat)
-        events.append((on, 1, mido.Message("note_on", channel=ch, note=n.pitch, velocity=n.velocity)))
+        events.append(
+            (on, 1, mido.Message("note_on", channel=ch, note=n.pitch, velocity=n.velocity))
+        )
         events.append((off, 0, mido.Message("note_off", channel=ch, note=n.pitch, velocity=0)))
     events.sort(key=lambda item: (item[0], item[1]))
     last = 0

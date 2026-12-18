@@ -79,16 +79,33 @@ def test_rhythm_render_and_sample_registry(tmp_path):
     result = runner.invoke(
         app,
         [
-            "rhythm", "render", "--style", "bedroom-pop", "--out", str(wav),
-            "--bpm", "160", "--bars", "1",
+            "rhythm",
+            "render",
+            "--style",
+            "bedroom-pop",
+            "--out",
+            str(wav),
+            "--bpm",
+            "160",
+            "--bars",
+            "1",
         ],
     )
     assert result.exit_code == 0 and wav.is_file()
     result = runner.invoke(
         app,
         [
-            "rhythm", "generate", "--style", "bedroom-pop", "--out", str(midi),
-            "--bpm", "160", "--bars", "1", "--no-humanize",
+            "rhythm",
+            "generate",
+            "--style",
+            "bedroom-pop",
+            "--out",
+            str(midi),
+            "--bpm",
+            "160",
+            "--bars",
+            "1",
+            "--no-humanize",
         ],
     )
     assert result.exit_code == 0 and midi.is_file()
@@ -97,8 +114,17 @@ def test_rhythm_render_and_sample_registry(tmp_path):
     result = runner.invoke(
         app,
         [
-            "sample", "ingest", str(wav), "--registry", str(registry),
-            "--instrument", "drums", "--style", "test", "--tag", "short",
+            "sample",
+            "ingest",
+            str(wav),
+            "--registry",
+            str(registry),
+            "--instrument",
+            "drums",
+            "--style",
+            "test",
+            "--tag",
+            "short",
         ],
     )
     assert result.exit_code == 0
@@ -146,10 +172,37 @@ def test_daw_ardour_render_timestamp_and_mute_dry_run(tmp_path):
     session_dir.mkdir()
     (session_dir / "demo.ardour").write_text(SESSION_XML, encoding="utf-8")
     out = tmp_path / "mix.wav"
-    result = runner.invoke(app, ["daw", "ardour", "render", str(session_dir), "--out", str(out), "--stamp", "20261218-093000", "--dry-run"])
+    result = runner.invoke(
+        app,
+        [
+            "daw",
+            "ardour",
+            "render",
+            str(session_dir),
+            "--out",
+            str(out),
+            "--stamp",
+            "20261218-093000",
+            "--dry-run",
+        ],
+    )
     assert result.exit_code == 0, result.stdout
     assert "mix_20261218-093000.wav" in result.stdout
-    result = runner.invoke(app, ["daw", "ardour", "render", str(session_dir), "--out", str(out), "--mute", "Drums", "--no-timestamp", "--dry-run"])
+    result = runner.invoke(
+        app,
+        [
+            "daw",
+            "ardour",
+            "render",
+            str(session_dir),
+            "--out",
+            str(out),
+            "--mute",
+            "Drums",
+            "--no-timestamp",
+            "--dry-run",
+        ],
+    )
     assert result.exit_code == 0, result.stdout
     assert str(out) in result.stdout
     assert ArdourSession(session_dir).file.is_file()

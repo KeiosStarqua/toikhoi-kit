@@ -53,9 +53,7 @@ def highpass(buffer: AudioBuffer, hz: float, order: int = 4) -> AudioBuffer:
     return _apply_sos(buf, sos)
 
 
-def bandpass(
-    buffer: AudioBuffer, low_hz: float, high_hz: float, order: int = 4
-) -> AudioBuffer:
+def bandpass(buffer: AudioBuffer, low_hz: float, high_hz: float, order: int = 4) -> AudioBuffer:
     """Butterworth band-pass between ``low_hz`` and ``high_hz``."""
     buf = ensure_buffer(buffer)
     low = _validate_cutoff(low_hz, "low_hz")

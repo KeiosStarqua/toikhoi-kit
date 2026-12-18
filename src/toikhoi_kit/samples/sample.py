@@ -194,9 +194,7 @@ class Sample:
         y, sr = _mono_float(self)
         n_fft = min(2048, max(64, 2 ** int(math.log2(max(y.size, 64)))))
         try:
-            centroid = float(
-                np.mean(librosa.feature.spectral_centroid(y=y, sr=sr, n_fft=n_fft))
-            )
+            centroid = float(np.mean(librosa.feature.spectral_centroid(y=y, sr=sr, n_fft=n_fft)))
         except _ANALYSIS_ERRORS:
             centroid = 0.0
         transients = self.detect_transients(0.5)
@@ -255,7 +253,12 @@ class Sample:
 
     # ---- chopping ----------------------------------------------------
     def _clip_metadata(
-        self, buffer: AudioBuffer, index: int, *, bpm: float | None = None, bars: float | None = None
+        self,
+        buffer: AudioBuffer,
+        index: int,
+        *,
+        bpm: float | None = None,
+        bars: float | None = None,
     ) -> SampleMetadata:
         md = self.metadata.model_copy(deep=True)
         _strip_analysis(md)
@@ -272,7 +275,9 @@ class Sample:
     def _make_clip(
         self, start_frame: int, end_frame: int, index: int, *, bpm=None, bars=None
     ) -> Sample:
-        clip_buf = AudioBuffer(self.buffer.data[:, start_frame:end_frame].copy(), self.buffer.sample_rate)
+        clip_buf = AudioBuffer(
+            self.buffer.data[:, start_frame:end_frame].copy(), self.buffer.sample_rate
+        )
         md = self._clip_metadata(clip_buf, index, bpm=bpm, bars=bars)
         return Sample(buffer=clip_buf, metadata=md, path=None)
 
@@ -323,9 +328,7 @@ class Sample:
             pos = start_frame
             idx = 1
             while pos + step <= frames:
-                clips.append(
-                    self._make_clip(pos, pos + step, idx, bpm=target_bpm, bars=bars)
-                )
+                clips.append(self._make_clip(pos, pos + step, idx, bpm=target_bpm, bars=bars))
                 pos += step
                 idx += 1
             return clips
@@ -361,9 +364,7 @@ class Sample:
                     segments[-1] = (segments[-1][0], frames)
                 elif frames - seg_start >= min_frames or not segments:
                     segments.append((seg_start, frames))
-            return [
-                self._make_clip(a, b, i + 1) for i, (a, b) in enumerate(segments)
-            ]
+            return [self._make_clip(a, b, i + 1) for i, (a, b) in enumerate(segments)]
         raise ValueError(f"unknown chop mode {mode!r}; expected bars, equal or transients")
 
     # ---- validation / metadata --------------------------------------

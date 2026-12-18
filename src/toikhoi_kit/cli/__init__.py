@@ -30,16 +30,28 @@ from ..skills import (
 from ..theory import HarmonyEngine
 from ..vocal import VocalAnalyzer
 
-app = typer.Typer(no_args_is_help=True, add_completion=False, help="toikhoi-kit music production SDK.")
+app = typer.Typer(
+    no_args_is_help=True, add_completion=False, help="toikhoi-kit music production SDK."
+)
 audio_app = typer.Typer(no_args_is_help=True, help="Audio buffer inspection and transforms.")
-vocal_app = typer.Typer(no_args_is_help=True, help="Vocal analysis: pitch, phrases, intensity, breath.")
+vocal_app = typer.Typer(
+    no_args_is_help=True, help="Vocal analysis: pitch, phrases, intensity, breath."
+)
 harmony_app = typer.Typer(no_args_is_help=True, help="Harmony and chord progression tools.")
-rhythm_app = typer.Typer(no_args_is_help=True, help="Drum pattern presets, MIDI export and rendering.")
-sample_app = typer.Typer(no_args_is_help=True, help="Sample ingest, chopping, registry and validation.")
+rhythm_app = typer.Typer(
+    no_args_is_help=True, help="Drum pattern presets, MIDI export and rendering."
+)
+sample_app = typer.Typer(
+    no_args_is_help=True, help="Sample ingest, chopping, registry and validation."
+)
 dsp_app = typer.Typer(no_args_is_help=True, help="Audio DSP commands.")
-arrange_app = typer.Typer(no_args_is_help=True, help="Arrangement YAML validation, IR build and diff.")
+arrange_app = typer.Typer(
+    no_args_is_help=True, help="Arrangement YAML validation, IR build and diff."
+)
 daw_app = typer.Typer(no_args_is_help=True, help="DAW adapters.")
-ardour_app = typer.Typer(no_args_is_help=True, help="Ardour session inspection and headless render.")
+ardour_app = typer.Typer(
+    no_args_is_help=True, help="Ardour session inspection and headless render."
+)
 generate_app = typer.Typer(no_args_is_help=True, help="AI or local music generation providers.")
 mix_app = typer.Typer(no_args_is_help=True, help="Mixing helpers: gain staging, sidechain ducking.")
 qc_app = typer.Typer(no_args_is_help=True, help="Quality control reports.")
@@ -277,7 +289,9 @@ def vocal_intensity(
 ) -> None:
     """List high-intensity vocal regions (scream/peak candidates; confirm by ear)."""
     report = _analyze_vocal(path, bpm, key)
-    data = [{"start": r.start, "end": r.end, "score": r.score} for r in report.high_intensity_regions]
+    data = [
+        {"start": r.start, "end": r.end, "score": r.score} for r in report.high_intensity_regions
+    ]
     human = [
         f"{i:02d}  {r['start']:.3f} - {r['end']:.3f}  score={r['score']}"
         for i, r in enumerate(data, 1)
@@ -290,7 +304,9 @@ def vocal_intensity(
 # ---------------------------------------------------------------------------
 @harmony_app.command("validate")
 def harmony_validate(
-    file: Path | None = typer.Argument(None, exists=True, dir_okay=False, help="YAML/JSON chords file."),
+    file: Path | None = typer.Argument(
+        None, exists=True, dir_okay=False, help="YAML/JSON chords file."
+    ),
     chords: str | None = typer.Option(None, "--chords", help="Comma-separated chord symbols."),
     key: str | None = typer.Option(None, "--key", help='Key, e.g. "Db major".'),
     bpm: float = typer.Option(120.0, "--bpm"),
@@ -696,7 +712,9 @@ def dsp_spectrogram(
             abs(librosa.stft(y, n_fft=n_fft, hop_length=hop_length)), ref=1.0
         )
         fig, ax = plt.subplots(figsize=(10, 3))
-        img = librosa.display.specshow(spec, sr=sr, hop_length=hop_length, x_axis="time", y_axis="log", ax=ax)
+        img = librosa.display.specshow(
+            spec, sr=sr, hop_length=hop_length, x_axis="time", y_axis="log", ax=ax
+        )
         fig.colorbar(img, ax=ax, format="%+2.0f dB")
         out.parent.mkdir(parents=True, exist_ok=True)
         fig.savefig(out, bbox_inches="tight", dpi=120)
@@ -726,9 +744,7 @@ def arrange_inspect(
     ir = song.to_ir()
     data = ir.model_dump() if hasattr(ir, "model_dump") else dict(ir)
     data["issues"] = song.validate()
-    human = [
-        f"name: {song.name}  bpm: {song.bpm}  key: {song.key}  total_bars: {song.total_bars}"
-    ]
+    human = [f"name: {song.name}  bpm: {song.bpm}  key: {song.key}  total_bars: {song.total_bars}"]
     for sec in data.get("sections", []):
         human.append(
             f"  {sec.get('name'):<12} bars={sec.get('bars')} start_bar={sec.get('start_bar')} "
@@ -813,8 +829,12 @@ def mix_gain_stage(
 
 @mix_app.command("sidechain")
 def mix_sidechain(
-    source: Path = typer.Argument(..., exists=True, dir_okay=False, help="Trigger audio (e.g. kick)."),
-    target: Path = typer.Argument(..., exists=True, dir_okay=False, help="Audio to duck (e.g. bass)."),
+    source: Path = typer.Argument(
+        ..., exists=True, dir_okay=False, help="Trigger audio (e.g. kick)."
+    ),
+    target: Path = typer.Argument(
+        ..., exists=True, dir_okay=False, help="Audio to duck (e.g. bass)."
+    ),
     out: Path = typer.Option(..., "--out", "-o"),
     depth_db: float = typer.Option(-6.0, "--depth-db"),
     attack_ms: float = typer.Option(5.0, "--attack-ms"),
@@ -869,7 +889,9 @@ def qc_audio(
 
 @qc_app.command("waveform")
 def qc_waveform(
-    paths: list[Path] = typer.Argument(..., exists=True, help="Audio files and/or directories to scan."),
+    paths: list[Path] = typer.Argument(
+        ..., exists=True, help="Audio files and/or directories to scan."
+    ),
     start_limit: float = typer.Option(0.005, "--start-limit"),
     start8_limit: float = typer.Option(0.020, "--start8-limit"),
     end_limit: float = typer.Option(0.005, "--end-limit"),
@@ -915,11 +937,7 @@ def qc_arrangement(
     """Arrangement QC (alias for arrange validate)."""
     song = _load_song_or_fail(path)
     issues = song.validate()
-    human = (
-        "OK"
-        if not issues
-        else "ISSUES:\n" + "\n".join(f"  - {issue}" for issue in issues)
-    )
+    human = "OK" if not issues else "ISSUES:\n" + "\n".join(f"  - {issue}" for issue in issues)
     _emit({"ok": not issues, "issues": issues}, human, as_json)
     if issues:
         raise typer.Exit(1)
@@ -986,7 +1004,9 @@ def generate_sample(
     style: str | None = typer.Option(None, "--style"),
     out_dir: Path = typer.Option(Path("generated"), "--out-dir"),
     fmt: str = typer.Option("wav", "--format"),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Show cost/estimate without spending credits."),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Show cost/estimate without spending credits."
+    ),
     as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Generate a sample/stem via Mozart AI or the deterministic local provider."""
@@ -1084,7 +1104,9 @@ def ardour_copy(
 @ardour_app.command("render")
 def ardour_render(
     path: Path = typer.Argument(..., exists=True, help="Ardour session dir or .ardour file."),
-    out: Path = typer.Option(..., "--out", "-o", help="Output WAV path (timestamp is appended unless --no-timestamp)."),
+    out: Path = typer.Option(
+        ..., "--out", "-o", help="Output WAV path (timestamp is appended unless --no-timestamp)."
+    ),
     bits: int = typer.Option(24, "--bits"),
     mute: list[str] | None = typer.Option(
         None, "--mute", help="Route/bus name to mute for this render (repeatable)."
@@ -1092,8 +1114,12 @@ def ardour_render(
     timestamp: bool = typer.Option(
         True, "--timestamp/--no-timestamp", help="Append _YYYYMMDD-HHMMSS to the output filename."
     ),
-    stamp: str | None = typer.Option(None, "--stamp", help="Override the timestamp postfix (testing/repro)."),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Print the render command without running."),
+    stamp: str | None = typer.Option(
+        None, "--stamp", help="Override the timestamp postfix (testing/repro)."
+    ),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Print the render command without running."
+    ),
     as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Render an Ardour session headlessly with ardour9-export."""
@@ -1106,7 +1132,11 @@ def ardour_render(
     except Exception as exc:
         _fail(str(exc))
     if dry_run:
-        plan = " ".join(str(part) for part in result) if isinstance(result, (list, tuple)) else str(result)
+        plan = (
+            " ".join(str(part) for part in result)
+            if isinstance(result, (list, tuple))
+            else str(result)
+        )
         _emit(
             {"dry_run": True, "out": str(target), "command": plan},
             f"Would run: {plan}",
@@ -1152,7 +1182,9 @@ def skills_install(
         None, "--agent", help="Target agent for skills CLI (default: skills CLI detection)."
     ),
     force: bool = typer.Option(False, "--force", help="Reinstall skills that already exist."),
-    cwd: Path | None = typer.Option(None, "--cwd", help="Project directory (default: current dir)."),
+    cwd: Path | None = typer.Option(
+        None, "--cwd", help="Project directory (default: current dir)."
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the skills CLI command only."),
     as_json: bool = typer.Option(False, "--json", help="Forward --json to the skills CLI."),
 ) -> None:
@@ -1161,7 +1193,9 @@ def skills_install(
     if not root.is_dir():
         _fail(f"project directory does not exist: {root}")
     try:
-        cmd = install_command(runtime=runtime, skill=skill, agent=agent, force=force, json_output=as_json)
+        cmd = install_command(
+            runtime=runtime, skill=skill, agent=agent, force=force, json_output=as_json
+        )
     except Exception as exc:
         _fail(str(exc))
     if dry_run:

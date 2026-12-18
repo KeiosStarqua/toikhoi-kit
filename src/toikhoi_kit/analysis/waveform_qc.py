@@ -34,8 +34,15 @@ def waveform_report(
     buf = ensure_buffer(buffer)
     data = np.asarray(buf.data, dtype=np.float32)
     if data.ndim != 2 or data.shape[0] == 0 or data.shape[1] == 0:
-        return {"empty": True, "duration_seconds": 0.0, "sample_rate": int(buf.sample_rate),
-                "channels": int(buf.channels), "frames": 0, "flags": [], "boundary_ok": True}
+        return {
+            "empty": True,
+            "duration_seconds": 0.0,
+            "sample_rate": int(buf.sample_rate),
+            "channels": int(buf.channels),
+            "frames": 0,
+            "flags": [],
+            "boundary_ok": True,
+        }
     absd = np.abs(data)
     mono = data.mean(axis=0)
     peak = float(absd.max())
@@ -88,27 +95,54 @@ def scan_waveforms(
     for raw in paths:
         p = Path(raw)
         if p.is_dir():
-            found.extend(sorted(q for q in p.rglob("*") if q.is_file() and q.suffix.lower() in {".wav", ".flac", ".aif", ".aiff"}))
+            found.extend(
+                sorted(
+                    q
+                    for q in p.rglob("*")
+                    if q.is_file() and q.suffix.lower() in {".wav", ".flac", ".aif", ".aiff"}
+                )
+            )
         elif p.is_file():
             found.append(p)
     files = []
     for p in found:
         try:
-            rec = waveform_report(AudioBuffer.load(p), start_limit=start_limit, start8_limit=start8_limit,
-                                  end_limit=end_limit, end8_limit=end8_limit, dc_limit=dc_limit, clip_level=clip_level)
-        except (OSError, RuntimeError, ValueError) as exc:  # unreadable file is a QC finding, not a crash
+            rec = waveform_report(
+                AudioBuffer.load(p),
+                start_limit=start_limit,
+                start8_limit=start8_limit,
+                end_limit=end_limit,
+                end8_limit=end8_limit,
+                dc_limit=dc_limit,
+                clip_level=clip_level,
+            )
+        except (
+            OSError,
+            RuntimeError,
+            ValueError,
+        ) as exc:  # unreadable file is a QC finding, not a crash
             rec = {"path": str(p), "flags": ["unreadable"], "boundary_ok": False, "error": str(exc)}
         rec["path"] = str(p)
         files.append(rec)
     flagged = [f for f in files if f.get("flags")]
     return {
-        "limits": {"start_limit": start_limit, "start8_limit": start8_limit, "end_limit": end_limit,
-                   "end8_limit": end8_limit, "dc_limit": dc_limit, "clip_level": clip_level},
+        "limits": {
+            "start_limit": start_limit,
+            "start8_limit": start8_limit,
+            "end_limit": end_limit,
+            "end8_limit": end8_limit,
+            "dc_limit": dc_limit,
+            "clip_level": clip_level,
+        },
         "summary": {
             "files": len(files),
             "flagged": len(flagged),
-            "start_boundary_issues": sum(1 for f in files if "start_boundary_click_risk" in f.get("flags", [])),
-            "end_boundary_issues": sum(1 for f in files if "end_boundary_click_risk" in f.get("flags", [])),
+            "start_boundary_issues": sum(
+                1 for f in files if "start_boundary_click_risk" in f.get("flags", [])
+            ),
+            "end_boundary_issues": sum(
+                1 for f in files if "end_boundary_click_risk" in f.get("flags", [])
+            ),
             "clipping": sum(1 for f in files if "clipping" in f.get("flags", [])),
             "dc_offset": sum(1 for f in files if "dc_offset" in f.get("flags", [])),
         },

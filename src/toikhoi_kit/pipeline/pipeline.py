@@ -107,7 +107,9 @@ class Pipeline:
     def _save_manifest(self) -> None:
         self.manifest_path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.manifest_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(self._manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        tmp.write_text(
+            json.dumps(self._manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
         tmp.replace(self.manifest_path)
 
     def _stage_input(self, stage: Stage) -> Any:
@@ -151,9 +153,7 @@ class Pipeline:
 
             for dep in stage.depends_on:
                 if not ready.get(dep, False):
-                    raise ValueError(
-                        f"stage {stage.name!r} needs {dep!r}, which has not been run"
-                    )
+                    raise ValueError(f"stage {stage.name!r} needs {dep!r}, which has not been run")
 
             if not force and cached:
                 results.append(StageResult(stage.name, "cached", key, entry.get("result")))
@@ -324,9 +324,7 @@ def run_pipeline(
         if stage.name not in included:
             continue
         deps = tuple(d for d in stage.depends_on if d in included)
-        stages.append(
-            Stage(stage.name, stage.fn, deps, stage.config_keys, stage.required)
-        )
+        stages.append(Stage(stage.name, stage.fn, deps, stage.config_keys, stage.required))
     pipeline = Pipeline(stages, wd, cfg, seed=int(cfg.get("seed", 0)))
     return pipeline.run(only=only, force=force)
 
