@@ -35,6 +35,27 @@ real material before treating results as decisions.
   applying mix automation.
 - `bpm`/`key` passed to `VocalAnalyzer.analyze` are recorded, not estimated.
 
+### Vocal beat alignment (`toikhoi_kit.vocal.alignment`)
+
+P1-P4 only: onset detection, grid phase, drift diagnosis and report (no audio correction yet).
+
+- Subdivision is a note value (`4`, `8`, `16`, `32`); grid step is `60 / bpm / (subdivision / 4)`.
+  Grid phase is estimated within one subdivision only; beat 1 of a bar needs a separate downbeat
+  or reference anchor.
+- Features at 5 ms hop (`sr=24000`, `hop=120`): STFT spectral flux, positive RMS rise and
+  reliable pYIN pitch change (>= 0.5 semitone, active + voiced frames only), normalized and
+  combined as `0.5*flux + 0.3*energy + 0.2*pitch`. Peaks use a 0.12 threshold, 50 ms minimum
+  spacing, breath rejection (flatness > 0.35 with low local voicing and no pitch change), and an
+  RMS rising-edge refinement for energy-driven onsets.
+- Phase: 512 candidate phases, weighted Huber loss (delta 25% of step), confidence weights from
+  onset detection; positive residual means the onset is late relative to the grid.
+- Timing diagnosis: deterministic RANSAC (200 pair hypotheses, fixed seed, 35 ms inlier
+  tolerance) fits `onset - grid = rate * t + intercept`; `time_scale = 1 - rate`,
+  `drift_ms_per_min = rate * 60000`. Flags: `global_offset` (>= 20 ms; includes the estimated
+  grid phase offset), `tempo_drift` (>= 25 ms across the analysed span),
+  `local_timing_error` (outlier or residual p95 >= 40 ms). Thresholds are keyword arguments and
+  synthetic-test calibrated; verify on real vocal takes before relying on the diagnosis.
+
 ## Theory (`toikhoi_kit.theory`)
 
 - Chords parsed from symbols with qualities maj, m/min, maj7, m7, 7, m7b5, dim, dim7, aug,

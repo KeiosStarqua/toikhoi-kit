@@ -29,6 +29,9 @@ tk vocal analyze vocal.wav --bpm 134 --key "Db major"
 tk vocal detect phrase vocal.wav
 tk vocal detect pitch vocal.wav
 tk vocal detect intensity vocal.wav
+tk vocal alignment analyze vocal.wav --bpm 108
+tk vocal alignment offset vocal.wav --bpm 108
+tk vocal alignment drift vocal.wav --bpm 108
 tk harmony validate chords.yaml
 tk harmony suggest --key "C major" --bars 4
 tk harmony chord inspect Dbmaj7
@@ -104,7 +107,7 @@ deprecated aliases during migration. Commands never overwrite their source audio
 | `audio` | Buffer load/save/mix helpers |
 | `dsp` | Filters, dynamics, envelopes, spatial, effects, time/pitch, detection, `Chain` |
 | `analysis` | Tempo/beats, onsets, energy/spectral curves, key estimate, summary report |
-| `vocal` | `VocalAnalyzer` → pitch contour, phrases, breath, silence, intensity regions |
+| `vocal` | `VocalAnalyzer` → pitch contour, phrases, breath, silence, intensity regions; `vocal.alignment` → onset detection, grid phase, drift diagnosis and report |
 | `theory` | `HarmonyEngine`: chord parse/validate/suggest, melody analysis, bassline, voicings |
 | `midi` | Beat-based `Note`, `MidiClip`, SMF read/write (960 PPQ default) |
 | `rhythm` | `DrumPattern`, deterministic humanize, MIDI export, render, YAML preset library |

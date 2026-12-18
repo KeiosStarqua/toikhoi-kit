@@ -3,17 +3,84 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
 from ..context import run_command
-from ..errors import require_path
+from ..errors import CLIError, ExitCode, require_path
 from ..options import BpmOption, InputFile, JsonFlag, KeyOption, OutputFormat
 from ..output import CommandResult
 
 vocal_app = typer.Typer(no_args_is_help=True, help="Vocal analysis and region detection.")
 detect_app = typer.Typer(no_args_is_help=True, help="Detect vocal regions and pitch contour.")
+alignment_app = typer.Typer(
+    no_args_is_help=True, help="Vocal beat alignment analysis: onsets, grid phase and drift."
+)
 vocal_app.add_typer(detect_app, name="detect")
+vocal_app.add_typer(alignment_app, name="alignment")
+
+RequiredBpm = Annotated[float, typer.Option("--bpm", help="Tempo in BPM.")]
+SubdivisionOption = Annotated[
+    int,
+    typer.Option("--subdivision", help="Grid note value: 4, 8, 16 or 32."),
+]
+
+
+def _alignment_report(path: Path, bpm: float, subdivision: int):
+    from ...vocal.alignment import analyze_alignment
+
+    require_path(path)
+    try:
+        return analyze_alignment(path, bpm, subdivision=subdivision)
+    except ValueError as exc:
+        raise CLIError(str(exc), ExitCode.USAGE) from exc
+
+
+def vocal_alignment_analyze_impl(path: Path, bpm: float, subdivision: int = 16) -> CommandResult:
+    from ...vocal.alignment import report_human_lines
+
+    report = _alignment_report(path, bpm, subdivision)
+    return CommandResult(data=report.to_dict(), human=report_human_lines(report))
+
+
+def vocal_alignment_offset_impl(path: Path, bpm: float, subdivision: int = 16) -> CommandResult:
+    report = _alignment_report(path, bpm, subdivision)
+    if report.phase is None:
+        raise CLIError("no vocal onsets detected", ExitCode.ERROR)
+    data = {
+        "bpm": report.bpm,
+        "subdivision": report.subdivision,
+        "grid_step_seconds": report.grid.step_seconds,
+        **report.phase.to_dict(),
+    }
+    human = (
+        f"phase: {report.phase.offset_seconds * 1000:.2f} ms  "
+        f"step: {report.grid.step_seconds * 1000:.2f} ms  "
+        f"median_error: {report.phase.median_error_ms:.2f} ms  "
+        f"confidence: {report.phase.confidence:.2f}"
+    )
+    return CommandResult(data=data, human=human)
+
+
+def vocal_alignment_drift_impl(path: Path, bpm: float, subdivision: int = 16) -> CommandResult:
+    report = _alignment_report(path, bpm, subdivision)
+    if report.timing is None:
+        raise CLIError("no vocal onsets detected", ExitCode.ERROR)
+    drift = report.timing.drift
+    data = {
+        "bpm": report.bpm,
+        "subdivision": report.subdivision,
+        **drift.to_dict(),
+    }
+    human = (
+        f"diagnosis: {drift.diagnosis}  "
+        f"global_offset: {drift.global_offset_seconds * 1000:.2f} ms  "
+        f"drift: {drift.drift_ms_per_min:.1f} ms/min  "
+        f"time_scale: {drift.time_scale:.5f}  "
+        f"outliers: {len(drift.outlier_indices)}"
+    )
+    return CommandResult(data=data, human=human)
 
 
 def _analyze_vocal(path: Path, bpm: float | None = None, key: str | None = None):
@@ -212,6 +279,57 @@ def vocal_detect_silence(
     run_command(
         "vocal detect silence",
         lambda: vocal_detect_silence_impl(path, bpm, key),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@alignment_app.command("analyze")
+def vocal_alignment_analyze(
+    path: InputFile,
+    bpm: RequiredBpm,
+    subdivision: SubdivisionOption = 16,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Analyze vocal onsets against a BPM grid: phase offset, drift and timing errors."""
+    run_command(
+        "vocal alignment analyze",
+        lambda: vocal_alignment_analyze_impl(path, bpm, subdivision),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@alignment_app.command("offset")
+def vocal_alignment_offset(
+    path: InputFile,
+    bpm: RequiredBpm,
+    subdivision: SubdivisionOption = 16,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Estimate the grid phase offset within one subdivision."""
+    run_command(
+        "vocal alignment offset",
+        lambda: vocal_alignment_offset_impl(path, bpm, subdivision),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@alignment_app.command("drift")
+def vocal_alignment_drift(
+    path: InputFile,
+    bpm: RequiredBpm,
+    subdivision: SubdivisionOption = 16,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Diagnose global offset, tempo drift and local timing errors."""
+    run_command(
+        "vocal alignment drift",
+        lambda: vocal_alignment_drift_impl(path, bpm, subdivision),
         fmt=fmt,
         as_json=as_json,
     )
