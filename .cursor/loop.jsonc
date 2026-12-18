@@ -1,0 +1,52 @@
+{
+  // Issue tracker của vòng: "linear" hoặc "itsaplan" (mặc định "linear").
+  "issueTracker": "linear",
+
+  // Tên hiển thị owner trên tracker — dùng trong comment.
+  "ownerDisplayName": "your-display-name",
+
+  // linear: slug workspace. itsaplan: nhãn tùy ý cho instance/team (tùy chọn, bỏ được).
+  "workspace": "your-workspace",
+
+  // true: agent auto-merge PR sau ce-plan / ce-work / ce-compound.
+  // false: chỉ tạo PR và gắn URL lên tracker, chờ owner merge tay.
+  "forceMergePr": true,
+
+  // Tùy chọn: tên status/cột thực tế trong tracker cho từng status của vòng.
+  // Bỏ khóa nào thì dùng tên mặc định dưới đây. Đổi khi tracker dùng tên khác
+  // (ví dụ cột itsaplan đặt tên riêng).
+  // "statuses": {
+  //   "plan": "Plan", "todo": "Todo", "inProgress": "In Progress",
+  //   "inReview": "In Review", "compound": "Compound", "done": "Done"
+  // },
+
+  // Tùy chọn: ai chạy ce-compound khi issue vào status Compound.
+  //   "automation": có trigger ngoài bắt status (Cursor Automation cho Linear).
+  //   "agent":      agent Project tự chạy ngay sau khi chuyển Compound.
+  // Mặc định: linear -> "automation", itsaplan -> "agent".
+  // "compoundRunner": "automation",
+
+  // Mọi project của tracker quản lý issue của repo này.
+  // linear:   id = id project Linear; url bắt buộc.
+  // itsaplan: id = project key (chữ in hoa + số, tối đa 10 ký tự, ví dụ MKT); url tùy chọn.
+  // "default": true trên đúng một project — nơi tạo issue mới khi chưa
+  // xác định được project. Nếu không project nào đánh dấu, project đầu tiên là mặc định.
+  // Thêm project: nhân bản một object trong mảng (không dấu phẩy thừa sau phần tử cuối).
+  "projects": [
+    {
+      "name": "Your Project",
+      "url": "https://linear.app/your-workspace/project/your-project-id/overview",
+      "id": "your-project-id",
+      "default": true
+    }
+    // {
+    //   "name": "Another Project",
+    //   "url": "https://linear.app/your-workspace/project/another-project-id/overview",
+    //   "id": "another-project-id"
+    // }
+  ]
+}
+
+// Ví dụ itsaplan (thay các giá trị trên):
+//   "issueTracker": "itsaplan",
+//   "projects": [ { "name": "Marketing", "id": "MKT", "default": true } ]
