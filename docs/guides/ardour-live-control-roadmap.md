@@ -110,7 +110,10 @@ integrations/ardour/
 tests/ardour/
 ```
 
-Existing `daw/ardour` XML code stays for offline operations; live code must not duplicate it.
+Existing `daw/ardour` XML/CLI operations (inspect, copy, render, alignment, transactions and
+the `tk daw ardour session|track|region|plugin|automation|grid|project` commands) stay
+supported for agents that want offline edits; keep them alongside live OSC and do not
+duplicate their logic in live code.
 
 ### IPC protocol
 

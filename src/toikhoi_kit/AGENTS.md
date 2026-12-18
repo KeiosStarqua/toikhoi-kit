@@ -235,6 +235,7 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
   `osc trigger NAME [--value V]`, `osc query ADDRESS [ARGS...]`, `osc actions`. Strip ids are
   OSC strip identifiers (tracks first; master/monitor may be excluded from the strip list).
   Tests inject a fake client/socket; no real UDP in tests.
+- Ardour offline XML/CLI commands (`tk daw ardour session|track|region|plugin|automation|grid|project`, inspect/copy/render/alignment/transaction APIs) stay supported alongside live OSC; agents may choose either. Do not remove or replace them when extending live control.
 - Ardour project registry: JSON at `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json`
   (`~/.config/...` fallback), keyed by session XML name unless `--name` overrides; CLI session
   commands resolve existing paths first, then registered names; successful `tk daw ardour open`
