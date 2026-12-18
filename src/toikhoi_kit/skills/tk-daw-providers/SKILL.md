@@ -1,6 +1,6 @@
 ---
 name: tk-daw-providers
-description: "Integrate toikhoi-kit (tk CLI / toikhoi_kit SDK) with music generation providers and DAWs: Mozart AI provider with dry-run, retries, job persistence and downloads; deterministic LocalProvider; Ardour session inspection and headless ardour9-export rendering. Use for Mozart generation, provider jobs, Ardour sessions, or rendering."
+description: "Integrate toikhoi-kit (tk CLI / toikhoi_kit SDK) with music generation providers and DAWs: Mozart AI provider with dry-run, retries, job persistence and downloads; deterministic LocalProvider; Ardour session inspection, GUI opening with ardour9 and headless ardour9-export rendering. Use for Mozart generation, provider jobs, Ardour sessions, or rendering."
 ---
 
 # DAW and providers with toikhoi-kit
@@ -73,6 +73,8 @@ never edits the source session XML (track/region edits stay in the project's own
 scripts).
 
 ```sh
+tk daw ardour open path/to/session_dir --dry-run          # resolves .ardour, prints ardour9 command
+tk daw ardour open path/to/session_dir                    # launches ardour9 with the .ardour file
 tk daw ardour session inspect path/to/session_dir --json  # or path/to/name.ardour
 tk daw ardour session check path/to/session_dir
 tk daw ardour session copy v6 v7                         # new session dir; refuses existing dst
@@ -97,9 +99,11 @@ both), MIDI files are copied, and validation fails cleanly if any referenced sou
 unresolved. Source sessions are never modified.
 
 ```python
-from toikhoi_kit.daw.ardour import ArdourSession, copy_session, render_session
+from toikhoi_kit.daw.ardour import ArdourSession, copy_session, open_session, render_session
 
-session = ArdourSession("v6")  # directory with v6.ardour
+session = ArdourSession("v6")  # directory with v6.ardour (or single differently named .ardour)
+print(open_session(session, dry_run=True))  # ['/path/ardour9', '.../v6.ardour']
+open_session(session)  # detached GUI launch: ardour9 <file.ardour>
 info = session.inspect()  # name, bpm, sample_rate, tracks, markers, summary
 tracks = session.tracks()
 regions = session.regions(track="Drums")
@@ -115,6 +119,10 @@ Key facts:
 - BPM read from `<TempoMap>/<Tempos>/<Tempo@npm|enpm>`; sample rate from `Session@sample-rate`;
   superclocks are 282,240,000/s (5,880 per sample at 48 kHz); beat-domain `b` times assume
   1920 ticks per quarter.
+- `open_session` resolves the session directory (including a differently named single
+  `.ardour` file) or direct `.ardour` path and runs `ardour9 <file.ardour>` detached;
+  `dry_run=True` returns the command list without launching. CLI accepts directory or file:
+  `tk daw ardour open <path> [--dry-run] [--json]` (also `tk daw ardour session open`).
 - `render_session` runs `ardour9-export -b <bits> -o <out> <session_dir> <session_name>` with
   bits in (16, 24, 32). `dry_run=True` returns the command list instead of running.
 - `RenderError` includes command/returncode/stdout/stderr; exit 0 does not independently

@@ -11,12 +11,14 @@ import typer
 from ...daw.ardour import (
     ALLOWED_BITS,
     ArdourSession,
+    OpenError,
     RenderError,
     copy_session,
     get_track,
     list_plugins,
     list_regions,
     list_tracks,
+    open_session,
     region_at_time,
     render_session,
     timestamped_path,
@@ -29,7 +31,7 @@ from ..output import CommandResult
 
 daw_app = typer.Typer(no_args_is_help=True, help="DAW adapters.")
 ardour_app = typer.Typer(
-    no_args_is_help=True, help="Ardour session inspection, copy and headless render."
+    no_args_is_help=True, help="Ardour session inspection, copy, GUI open and headless render."
 )
 session_app = typer.Typer(no_args_is_help=True, help="Ardour session commands.")
 track_app = typer.Typer(no_args_is_help=True, help="Ardour track commands (read-only).")
@@ -198,6 +200,35 @@ def _render_impl(
     )
 
 
+def daw_ardour_open_impl(path: Path, *, dry_run: bool = False) -> CommandResult:
+    require_path(path, kind="any", label="Ardour session")
+    session = ArdourSession(path)
+    try:
+        result = open_session(session, dry_run=dry_run)
+    except FileNotFoundError as exc:
+        raise CLIError(str(exc), ExitCode.DEPENDENCY) from exc
+    except OpenError as exc:
+        raise CLIError(
+            str(exc),
+            ExitCode.ERROR,
+            details={"command": exc.command},
+        ) from exc
+    if dry_run:
+        plan = (
+            " ".join(str(part) for part in result)
+            if isinstance(result, (list, tuple))
+            else str(result)
+        )
+        return CommandResult(
+            data={"dry_run": True, "session_file": str(session.file), "command": plan},
+            human=f"Would run: {plan}",
+        )
+    return CommandResult(
+        data={"session_file": str(session.file)},
+        human=f"Opened {session.file}",
+    )
+
+
 def daw_track_list_impl(path: Path, track: str | None = None) -> CommandResult:
     session = _open_session(path)
     tracks = list_tracks(session)
@@ -304,6 +335,38 @@ def daw_automation_list_impl(path: Path, track: str, parameter: str = "gain") ->
 # ---------------------------------------------------------------------------
 # Typer commands
 # ---------------------------------------------------------------------------
+@ardour_app.command("open")
+def daw_ardour_open(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    dry_run: DryRunOption = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Open an Ardour session in the GUI (resolves .ardour from dir or file)."""
+    run_command(
+        "daw ardour open",
+        lambda: daw_ardour_open_impl(path, dry_run=dry_run),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@session_app.command("open")
+def daw_session_open(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    dry_run: DryRunOption = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Open an Ardour session in the GUI (resolves .ardour from dir or file)."""
+    run_command(
+        "daw ardour session open",
+        lambda: daw_ardour_open_impl(path, dry_run=dry_run),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
 @session_app.command("inspect")
 def daw_session_inspect(
     path: Annotated[Path, typer.Argument(help=SESSION_HELP)],

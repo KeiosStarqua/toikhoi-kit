@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from toikhoi_kit.cli import app
-from toikhoi_kit.daw.ardour import ArdourSession, copy_session
+from toikhoi_kit.daw.ardour import ArdourSession, copy_session, open_command, open_session
 
 SESSION_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <Session version="7004" sample-rate="48000" name="{name}" uuid="old-uuid">
@@ -250,3 +251,72 @@ def test_cli_ardour_copy_and_json(tmp_path: Path, monkeypatch) -> None:
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["name"] == "loi-hua-ban-mai-v8"
     assert (named_dst / "loi-hua-ban-mai-v8.ardour").is_file()
+
+
+def test_open_session_resolves_differently_named_xml_and_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = make_session(tmp_path, "v1")
+    xml_path = src / "song title.ardour"
+    (src / "v1.ardour").rename(xml_path)
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/ardour9")
+
+    expected = ["/usr/bin/ardour9", str(xml_path.resolve())]
+    assert open_command(src) == expected
+    assert open_command(xml_path) == expected
+    assert open_session(src, dry_run=True) == expected
+
+    launched: list[list[str]] = []
+
+    def fake_popen(command: list[str], **kwargs: object) -> object:
+        launched.append(command)
+        return object()
+
+    monkeypatch.setattr("toikhoi_kit.daw.ardour.open.subprocess.Popen", fake_popen)
+    assert open_session(src) == xml_path.resolve()
+    assert launched == [expected]
+
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    with pytest.raises(FileNotFoundError, match="ardour9"):
+        open_command(src)
+
+
+def test_cli_ardour_open_dry_run_and_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = CliRunner()
+    src = make_session(tmp_path, "v1")
+    xml_path = src / "song title.ardour"
+    (src / "v1.ardour").rename(xml_path)
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/ardour9")
+    expected = ["/usr/bin/ardour9", str(xml_path.resolve())]
+
+    result = runner.invoke(app, ["daw", "ardour", "open", str(src), "--dry-run", "--json"])
+    assert result.exit_code == 0, result.output
+    payload = json.loads(result.stdout)
+    assert payload["data"]["dry_run"] is True
+    assert payload["data"]["session_file"] == str(xml_path.resolve())
+    assert payload["data"]["command"] == " ".join(expected)
+
+    result = runner.invoke(
+        app, ["daw", "ardour", "session", "open", str(xml_path), "--dry-run", "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["data"]["command"] == " ".join(expected)
+
+    launched: list[list[str]] = []
+
+    def fake_popen(command: list[str], **kwargs: object) -> object:
+        launched.append(command)
+        return object()
+
+    monkeypatch.setattr("toikhoi_kit.daw.ardour.open.subprocess.Popen", fake_popen)
+    result = runner.invoke(app, ["daw", "ardour", "open", str(src), "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["data"]["session_file"] == str(xml_path.resolve())
+    assert launched == [expected]
+
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    result = runner.invoke(app, ["daw", "ardour", "open", str(src), "--dry-run", "--json"])
+    assert result.exit_code == 6
+    assert "ardour9" in result.output

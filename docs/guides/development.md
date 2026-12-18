@@ -39,6 +39,9 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
 
 ## Ardour
 
+- `tk daw ardour open <session-dir|file.ardour> [--dry-run] [--json]` resolves the session's
+  `.ardour` file (including a single differently named file) and launches `ardour9 <file.ardour>`
+  detached; `--dry-run` prints the command without launching.
 - `tk daw ardour session inspect <session-dir|file.ardour> [--json]` reads session XML only.
 - `tk daw ardour session check <session-dir|file.ardour> [--json]` reports structural issues.
 - `tk daw ardour session copy <src> <dst> [--name NAME] [--json]` creates a new session
@@ -54,6 +57,7 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
   inspection helpers.
 - The adapter never edits the source session XML; session copy writes only the new `.ardour`
   file. Other session changes belong to project-specific Lua/XML workflows.
+- `tk daw ardour session open` is an alias of `tk daw ardour open`.
 - Legacy direct aliases `tk daw ardour inspect|copy|render` and `tk qc session` remain during
   migration.
 

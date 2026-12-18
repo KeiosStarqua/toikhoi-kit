@@ -63,6 +63,7 @@ tk pipeline validate pipeline.yaml
 tk pipeline plan pipeline.yaml
 tk pipeline run pipeline.yaml --workdir out
 tk sample generate --provider mozart --prompt "warm Rhodes loop" --bpm 134 --key "Db major" --dry-run
+tk daw ardour open v6 --dry-run
 tk daw ardour session inspect v6
 tk daw ardour session check v6
 tk daw ardour session copy v6 v7 --name my-song-v7  # optional session name
@@ -105,7 +106,7 @@ deprecated aliases during migration. Commands never overwrite their source audio
 | `mixing` | Gain staging, sidechain ducking, gain automation, track mixdown |
 | `mastering` | LUFS, true peak, peak limiting, loudness normalization, QC report |
 | `providers` | `MusicProvider` protocol, `JobStore`, `MozartProvider`, `LocalProvider` |
-| `daw.ardour` | Session XML inspection, session copy (shared audio/peaks symlinks), headless render |
+| `daw.ardour` | Session XML inspection, GUI open (`ardour9`), session copy (shared audio/peaks symlinks), headless render |
 | `pipeline` | Cached stages with on-disk manifest and config-driven default stages |
 | `cli` | Typer app `tk` |
 
@@ -125,7 +126,7 @@ uv run tk --help
 
 ## Known limitations
 
-- Ardour integration is inspection, session copy and `ardour9-export` rendering; source
+- Ardour integration is inspection, GUI open (`ardour9`), session copy and `ardour9-export` rendering; source
   sessions are never edited and session copy only rewrites the new session's name, UUID and
   audio-search path (no track/region/layout editing).
 - Mozart provider targets the documented REST flow used by the companion project; no official

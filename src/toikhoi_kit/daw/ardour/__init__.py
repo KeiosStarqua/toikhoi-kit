@@ -9,6 +9,7 @@ from .automation import (
     track_automation,
 )
 from .copy import copy_session
+from .open import OpenError, open_command, open_session
 from .plugins import PluginInfo, list_plugins
 from .regions import RegionInfo, list_regions, region_at_time
 from .render import (
@@ -26,6 +27,7 @@ __all__ = [
     "ALLOWED_BITS",
     "ArdourSession",
     "MarkerInfo",
+    "OpenError",
     "PluginInfo",
     "RegionInfo",
     "RenderError",
@@ -38,6 +40,8 @@ __all__ = [
     "list_plugins",
     "list_regions",
     "list_tracks",
+    "open_command",
+    "open_session",
     "parse_ardour_length",
     "parse_ardour_time",
     "parse_automation_events",
