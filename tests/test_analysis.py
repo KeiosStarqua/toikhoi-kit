@@ -171,3 +171,39 @@ def test_analyze_report():
     assert silent["centroid_mean"] == 0.0
     with pytest.raises(ValueError):
         analysis.analyze("not audio")
+
+
+def test_waveform_boundary_qc_flags_clicks_and_clipping():
+    sr = 16_000
+    t = np.arange(sr, dtype=np.float32) / sr
+    clean = AudioBuffer((0.4 * np.sin(2 * np.pi * 220 * t))[None, :], sr).edge_fades(10)
+    ok = analysis.waveform_report(clean)
+    assert ok["boundary_ok"] is True and ok["flags"] == []
+
+    abrupt = AudioBuffer((0.4 * np.sin(2 * np.pi * 220 * t))[None, :], sr)
+    report = analysis.waveform_report(abrupt)
+    assert report["boundary_ok"] is False
+    assert "start_boundary_click_risk" in report["flags"]
+    assert "end_boundary_click_risk" in report["flags"]
+
+    clipped = AudioBuffer(np.full((1, 100), 1.2, dtype=np.float32), sr)
+    clip_report = analysis.waveform_report(clipped)
+    assert "clipping" in clip_report["flags"]
+
+    with pytest.raises(ValueError):
+        analysis.waveform_report("not audio")
+
+
+def test_scan_waveforms_directory(tmp_path):
+    sr = 8000
+    t = np.arange(4000, dtype=np.float32) / sr
+    AudioBuffer((0.3 * np.sin(2 * np.pi * 220 * t))[None, :], sr).edge_fades(20).save(tmp_path / "good.wav")
+    AudioBuffer((0.3 * np.sin(2 * np.pi * 220 * t))[None, :], sr).save(tmp_path / "bad.wav")
+    report = analysis.scan_waveforms([tmp_path])
+    assert report["summary"]["files"] == 2
+    assert report["summary"]["flagged"] == 1
+    assert report["ok"] is False
+    good = next(f for f in report["files"] if f["path"].endswith("good.wav"))
+    bad = next(f for f in report["files"] if f["path"].endswith("bad.wav"))
+    assert good["boundary_ok"] is True
+    assert bad["boundary_ok"] is False

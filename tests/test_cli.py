@@ -100,3 +100,15 @@ def test_arrange_validate(tmp_path):
     result = runner.invoke(app, ["arrange", "validate", str(song)])
     assert result.exit_code == 0
     assert "OK" in result.stdout
+
+
+def test_qc_waveform_scans_and_exits_nonzero_on_click(tmp_path):
+    good = _tone(tmp_path / "good.wav")
+    result = runner.invoke(app, ["qc", "waveform", str(good), "--json"])
+    assert result.exit_code == 1  # _tone has abrupt boundaries
+    assert '"start_boundary_click_risk"' in result.stdout
+    faded = tmp_path / "faded.wav"
+    AudioBuffer.load(good).edge_fades(20).save(faded)
+    result = runner.invoke(app, ["qc", "waveform", str(faded)])
+    assert result.exit_code == 0
+    assert "flagged: 0" in result.stdout

@@ -863,6 +863,46 @@ def qc_audio(
         raise typer.Exit(1)
 
 
+@qc_app.command("waveform")
+def qc_waveform(
+    paths: list[Path] = typer.Argument(..., exists=True, help="Audio files and/or directories to scan."),
+    start_limit: float = typer.Option(0.005, "--start-limit"),
+    start8_limit: float = typer.Option(0.020, "--start8-limit"),
+    end_limit: float = typer.Option(0.005, "--end-limit"),
+    end8_limit: float = typer.Option(0.020, "--end8-limit"),
+    dc_limit: float = typer.Option(0.001, "--dc-limit"),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Audit waveform edges for boundary clicks, clipping and DC offset."""
+    from ..analysis import scan_waveforms
+
+    report = scan_waveforms(
+        paths,
+        start_limit=start_limit,
+        start8_limit=start8_limit,
+        end_limit=end_limit,
+        end8_limit=end8_limit,
+        dc_limit=dc_limit,
+    )
+    if as_json:
+        _print_json(report)
+    else:
+        s = report["summary"]
+        typer.echo(
+            f"files: {s['files']}  flagged: {s['flagged']}  "
+            f"start: {s['start_boundary_issues']}  end: {s['end_boundary_issues']}  "
+            f"clipping: {s['clipping']}  dc: {s['dc_offset']}"
+        )
+        for f in report["files"]:
+            if f.get("flags"):
+                typer.echo(
+                    f"  {f['path']}: {', '.join(f['flags'])} "
+                    f"(start={f.get('start_abs')}, end={f.get('end_abs')})"
+                )
+    if not report["ok"]:
+        raise typer.Exit(1)
+
+
 @qc_app.command("arrangement")
 def qc_arrangement(
     path: Path = typer.Argument(..., exists=True, dir_okay=False),

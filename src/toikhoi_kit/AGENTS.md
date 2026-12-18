@@ -50,7 +50,7 @@ from toikhoi_kit.core import (
 |---|---|---|
 | core/audio | `core/*`, `audio/*` | `AudioBuffer`, `TempoMap`, `AudioInfo` |
 | dsp | `dsp/*` | functions + `Chain`, effect classes, detection |
-| analysis | `analysis/*` | `tempo`, `analyze`, `onset_times`, `energy_curve`, spectral features, `estimate_key` |
+| analysis | `analysis/*` | `tempo`, `analyze`, `onset_times`, `energy_curve`, spectral features, `estimate_key`, `waveform_report`, `scan_waveforms` |
 | vocal | `vocal/*` | `VocalAnalyzer`, `VocalReport` |
 | theory | `theory/*` | `HarmonyEngine`, `ProgressionReport`, `Chord` |
 | midi | `midi/*` | `Note`, `write_midi`, `read_midi`, `MidiClip` |
