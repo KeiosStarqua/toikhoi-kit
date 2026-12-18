@@ -89,6 +89,7 @@ tk daw ardour track inspect path/to/session_dir Drums
 tk daw ardour region list path/to/session_dir --track Drums
 tk daw ardour region inspect path/to/session_dir loop_a
 tk daw ardour plugin list path/to/session_dir --track Drums
+tk daw ardour plugin path add path/to/plugins --type vst3  # updates ~/.config/ardour9/config
 tk daw ardour automation list path/to/session_dir --track Drums --parameter gain
 ```
 

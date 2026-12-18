@@ -7,7 +7,9 @@ import shutil
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from toikhoi_kit.cli import app
 from toikhoi_kit.core import AutomationPoint
 from toikhoi_kit.daw.ardour import (
     ArdourSession,
@@ -16,6 +18,8 @@ from toikhoi_kit.daw.ardour import (
     RegionInfo,
     RenderError,
     TrackInfo,
+    add_plugin_path,
+    ardour_config_path,
     automation_events_text,
     automation_to_superclocks,
     automation_xml_dict,
@@ -381,3 +385,85 @@ def test_render_mute_routes_restores_session(
     assert instant.read_text(encoding="utf-8") == "<instant/>"
     with pytest.raises(ValueError, match="unknown route"):
         render_session(session_dir, out, executable=fake, mute_routes=("NoSuchBus",))
+
+
+def test_add_plugin_path_updates_ardour_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg_dir = tmp_path / "ardour9"
+    cfg_dir.mkdir()
+    cfg = cfg_dir / "config"
+    cfg.write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        "<Ardour>\n  <Config>\n"
+        '    <Option name="plugin-path-vst" value="/usr/local/lib/vst"/>\n'
+        '    <Option name="plugin-path-vst3" value="/usr/lib/vst3"/>\n'
+        "  </Config>\n</Ardour>\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert ardour_config_path() == cfg
+    folder = tmp_path / "plugins"
+    folder.mkdir()
+
+    result = add_plugin_path(folder)
+    assert result.added is True
+    assert result.option == "plugin-path-vst3"
+    assert result.path == str(folder.resolve())
+    assert result.paths == ("/usr/lib/vst3", str(folder.resolve()))
+    text = cfg.read_text(encoding="utf-8")
+    assert f'<Option name="plugin-path-vst3" value="/usr/lib/vst3:{folder.resolve()}"/>' in text
+    assert '<Option name="plugin-path-vst" value="/usr/local/lib/vst"/>' in text
+
+    again = add_plugin_path(folder)
+    assert again.added is False
+    assert cfg.read_text(encoding="utf-8") == text
+
+
+def test_add_plugin_path_inserts_option_and_validates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cfg_dir = tmp_path / "ardour9"
+    cfg_dir.mkdir()
+    cfg = cfg_dir / "config"
+    cfg.write_text("<Ardour>\n  <Config>\n  </Config>\n</Ardour>\n", encoding="utf-8")
+    folder = tmp_path / "plugins"
+    folder.mkdir()
+
+    result = add_plugin_path(folder, plugin_format="lxvst", config_path=cfg)
+    assert result.added is True
+    assert f'    <Option name="plugin-path-lxvst" value="{folder.resolve()}"/>\n' in (
+        cfg.read_text(encoding="utf-8")
+    )
+    with pytest.raises(ValueError, match="unknown plugin format"):
+        add_plugin_path(folder, plugin_format="clap", config_path=cfg)
+    with pytest.raises(FileNotFoundError, match="plugin folder not found"):
+        add_plugin_path(tmp_path / "missing", config_path=cfg)
+    with pytest.raises(FileNotFoundError, match="Ardour config not found"):
+        add_plugin_path(folder, config_path=tmp_path / "nope" / "config")
+
+
+def test_cli_plugin_path_add(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg_dir = tmp_path / "ardour9"
+    cfg_dir.mkdir()
+    cfg = cfg_dir / "config"
+    cfg.write_text(
+        "<Ardour>\n  <Config>\n"
+        '    <Option name="plugin-path-vst3" value=""/>\n'
+        "  </Config>\n</Ardour>\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    folder = tmp_path / "VST3"
+    folder.mkdir()
+    runner = CliRunner()
+    result = runner.invoke(app, ["daw", "ardour", "plugin", "path", "add", str(folder), "--json"])
+    assert result.exit_code == 0, result.stdout
+    payload = json.loads(result.stdout)
+    assert payload["data"]["added"] is True
+    assert payload["data"]["paths"] == [str(folder.resolve())]
+    assert f'value="{folder.resolve()}"' in cfg.read_text(encoding="utf-8")
+    missing = runner.invoke(
+        app, ["daw", "ardour", "plugin", "path", "add", str(tmp_path / "nope"), "--json"]
+    )
+    assert missing.exit_code == 3

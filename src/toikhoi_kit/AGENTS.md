@@ -76,7 +76,7 @@ from toikhoi_kit.core import (
 | mixing | `mixing/*` | `gain_stage`, `sidechain_duck`, `apply_automation`, `mix_tracks` |
 | mastering | `mastering/*` | `lufs`, `normalize_loudness`, `limit_peak`, `master`, `analyze_master` |
 | providers | `providers/*` | `MusicProvider` protocol, `MozartProvider`, `ProviderError`, `LocalProvider` |
-| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, automation helpers |
+| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, `add_plugin_path`/`ardour_config_path`, automation helpers |
 | pipeline | `pipeline/*` | `Pipeline`, `PipelineStage`, stage cache, `run_pipeline` |
 | skills | `skills/*` | bundled Markdown skills, `list_skills`, `get_skill`, `install_command`, `run_install` |
 | cli | `cli/*`, `cli/commands/*` | Typer `app` exposing standardized `tk <domain>` subcommands, JSON envelope, exit codes and deprecated aliases |

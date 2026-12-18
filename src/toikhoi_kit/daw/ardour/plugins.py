@@ -1,12 +1,42 @@
-"""Best-effort read-only inspection of Ardour route processors/plugins."""
+"""Ardour user-config helpers and read-only inspection of route plugins."""
 
 from __future__ import annotations
 
+import os
+import re
+import stat
+import tempfile
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
+from xml.sax.saxutils import escape
 
 if TYPE_CHECKING:
     from .session import ArdourSession
+
+PLUGIN_PATH_OPTIONS = {
+    "vst3": "plugin-path-vst3",
+    "vst": "plugin-path-vst",
+    "lxvst": "plugin-path-lxvst",
+}
+
+
+def ardour_config_path() -> Path:
+    """Return the Ardour 9 user config path, honoring ``XDG_CONFIG_HOME``."""
+    base = os.environ.get("XDG_CONFIG_HOME")
+    root = Path(base).expanduser() if base else Path.home() / ".config"
+    return root / "ardour9" / "config"
+
+
+@dataclass(frozen=True)
+class PluginPathResult:
+    """Outcome of adding a directory to an Ardour plugin scan path."""
+
+    config: Path
+    option: str
+    path: str
+    paths: tuple[str, ...]
+    added: bool
 
 
 @dataclass(frozen=True)
@@ -34,6 +64,68 @@ INTERNAL_PROCESSOR_TYPES = frozenset(
         "triggerbox",
     }
 )
+
+
+def add_plugin_path(
+    folder: str | Path,
+    *,
+    plugin_format: str = "vst3",
+    config_path: str | Path | None = None,
+) -> PluginPathResult:
+    """Append a folder to an Ardour config plugin path if not already present."""
+    if plugin_format not in PLUGIN_PATH_OPTIONS:
+        choices = ", ".join(PLUGIN_PATH_OPTIONS)
+        raise ValueError(f"unknown plugin format {plugin_format!r}; choose one of: {choices}")
+    option = PLUGIN_PATH_OPTIONS[plugin_format]
+    target = Path(folder).expanduser().resolve()
+    if not target.is_dir():
+        raise FileNotFoundError(f"plugin folder not found: {target}")
+    path = Path(config_path) if config_path is not None else ardour_config_path()
+    if not path.is_file():
+        raise FileNotFoundError(f"Ardour config not found: {path}")
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(rf'(<Option\s+name="{re.escape(option)}"\s+value=")([^"]*)("\s*/>)')
+    match = pattern.search(text)
+    existing = match.group(2) if match else ""
+    entries = [item for item in existing.split(":") if item]
+    added = str(target) not in entries
+    if added:
+        entries.append(str(target))
+        value = escape(":".join(entries), {'"': "&quot;"})
+        if match:
+            text = pattern.sub(lambda m: f"{m.group(1)}{value}{m.group(3)}", text, count=1)
+        else:
+            option_line = f'    <Option name="{option}" value="{value}"/>\n'
+            if "</Config>" not in text:
+                raise ValueError(f"Ardour config has no Config section: {path}")
+            text = text.replace("</Config>", option_line + "  </Config>", 1)
+        mode = stat.S_IMODE(path.stat().st_mode)
+        tmp_name: str | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "w",
+                encoding="utf-8",
+                dir=path.parent,
+                prefix=f".{path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as handle:
+                tmp_name = handle.name
+                handle.write(text)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.chmod(tmp_name, mode)
+            os.replace(tmp_name, path)
+        except Exception:
+            if tmp_name is not None:
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+            raise
+    return PluginPathResult(
+        config=path, option=option, path=str(target), paths=tuple(entries), added=added
+    )
 
 
 def list_plugins(session: ArdourSession, track: str | None = None) -> list[PluginInfo]:

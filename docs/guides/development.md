@@ -62,8 +62,12 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
   so editing files in the shared audio directory affects the source session too.
 - `tk daw ardour session render <session> --out mix.wav [--bits 24] [--dry-run]` invokes
   `ardour9-export -b <bits> -o <out> <session-dir> <session-name>`.
+- `tk daw ardour plugin path add <folder> [--type vst3|vst|lxvst] [--json]` appends a folder
+  to `plugin-path-vst3` (default), `plugin-path-vst` or `plugin-path-lxvst` in Ardour's user
+  config (`~/.config/ardour9/config` or `$XDG_CONFIG_HOME/ardour9/config`), idempotently;
+  other entries and config settings are preserved.
 - `tk daw ardour track|region|plugin|automation list|inspect ...` exposes read-only session
-  inspection helpers.
+  inspection helpers; `tk daw ardour plugin list <session>` lists inserted processors.
 - The adapter never edits the source session XML; session copy writes only the new `.ardour`
   file. Other session changes belong to project-specific Lua/XML workflows.
 - `tk daw ardour session open` is an alias of `tk daw ardour open`.

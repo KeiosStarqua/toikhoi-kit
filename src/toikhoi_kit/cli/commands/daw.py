@@ -14,6 +14,7 @@ from ...daw.ardour import (
     ArdourSession,
     OpenError,
     RenderError,
+    add_plugin_path,
     copy_session,
     get_track,
     list_plugins,
@@ -37,7 +38,8 @@ ardour_app = typer.Typer(
 session_app = typer.Typer(no_args_is_help=True, help="Ardour session commands.")
 track_app = typer.Typer(no_args_is_help=True, help="Ardour track commands (read-only).")
 region_app = typer.Typer(no_args_is_help=True, help="Ardour region commands (read-only).")
-plugin_app = typer.Typer(no_args_is_help=True, help="Ardour plugin commands (read-only).")
+plugin_app = typer.Typer(no_args_is_help=True, help="Ardour plugin commands.")
+plugin_path_app = typer.Typer(no_args_is_help=True, help="Ardour plugin scan path commands.")
 automation_app = typer.Typer(no_args_is_help=True, help="Ardour automation commands.")
 project_app = typer.Typer(no_args_is_help=True, help="Registered Ardour projects.")
 
@@ -46,6 +48,7 @@ ardour_app.add_typer(session_app, name="session")
 ardour_app.add_typer(track_app, name="track")
 ardour_app.add_typer(region_app, name="region")
 ardour_app.add_typer(plugin_app, name="plugin")
+plugin_app.add_typer(plugin_path_app, name="path")
 ardour_app.add_typer(automation_app, name="automation")
 ardour_app.add_typer(project_app, name="project")
 
@@ -370,6 +373,16 @@ def daw_region_inspect_impl(
     return CommandResult(data=data, human=human)
 
 
+def daw_plugin_path_add_impl(folder: Path, plugin_format: str = "vst3") -> CommandResult:
+    require_path(folder, kind="dir", label="plugin folder")
+    result = add_plugin_path(folder, plugin_format=plugin_format)
+    data = asdict(result)
+    data["paths"] = list(result.paths)
+    verb = "Added" if result.added else "Already listed:"
+    human = f"{verb} {result.path} in {result.option} ({result.config})"
+    return CommandResult(data=data, human=human)
+
+
 def daw_plugin_list_impl(path: Path, track: str | None = None) -> CommandResult:
     session = _open_session(path)
     plugins = list_plugins(session, track=track)
@@ -616,6 +629,25 @@ def daw_region_inspect(
     run_command(
         "daw ardour region inspect",
         lambda: daw_region_inspect_impl(path, identifier, track=track, at_sec=at_sec),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@plugin_path_app.command("add")
+def daw_plugin_path_add(
+    folder: Annotated[Path, typer.Argument(help="Folder to add to Ardour's plugin scan path.")],
+    plugin_format: Annotated[
+        str,
+        typer.Option("--type", help="Plugin scan path to edit: vst3 (default), vst, or lxvst."),
+    ] = "vst3",
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Add a folder to an Ardour plugin scan path in the user config."""
+    run_command(
+        "daw ardour plugin path add",
+        lambda: daw_plugin_path_add_impl(folder, plugin_format=plugin_format),
         fmt=fmt,
         as_json=as_json,
     )

@@ -114,7 +114,7 @@ deprecated aliases during migration. Commands never overwrite their source audio
 | `mixing` | Gain staging, sidechain ducking, gain automation, track mixdown |
 | `mastering` | LUFS, true peak, peak limiting, loudness normalization, QC report |
 | `providers` | `MusicProvider` protocol, `JobStore`, `MozartProvider`, `LocalProvider` |
-| `daw.ardour` | Session XML inspection, GUI open (`ardour9`) and project-name registry, session copy (shared audio/peaks symlinks), headless render |
+| `daw.ardour` | Session XML inspection, GUI open (`ardour9`) and project-name registry, session copy (shared audio/peaks symlinks), plugin scan path config, headless render |
 | `pipeline` | Cached stages with on-disk manifest and config-driven default stages |
 | `cli` | Typer app `tk` |
 
