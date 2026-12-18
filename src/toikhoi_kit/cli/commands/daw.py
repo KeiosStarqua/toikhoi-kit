@@ -27,6 +27,9 @@ plugin_app = typer.Typer(no_args_is_help=True, help="Ardour plugin commands.")
 plugin_path_app = typer.Typer(no_args_is_help=True, help="Ardour plugin scan path commands.")
 automation_app = typer.Typer(no_args_is_help=True, help="Ardour automation commands.")
 project_app = typer.Typer(no_args_is_help=True, help="Registered Ardour projects.")
+osc_app = typer.Typer(
+    no_args_is_help=True, help="OSC control of a running Ardour session (port 3819 by default)."
+)
 grid_app = typer.Typer(no_args_is_help=True, help="Ardour tempo/meter grid commands.")
 track_alignment_app = typer.Typer(
     no_args_is_help=True,
@@ -43,6 +46,7 @@ ardour_app.add_typer(plugin_app, name="plugin")
 plugin_app.add_typer(plugin_path_app, name="path")
 ardour_app.add_typer(automation_app, name="automation")
 ardour_app.add_typer(project_app, name="project")
+ardour_app.add_typer(osc_app, name="osc")
 
 SESSION_HELP = "Ardour session directory, .ardour file, or registered project name."
 
@@ -738,6 +742,84 @@ def daw_track_alignment_run_impl(
     )
 
 
+def _osc_impl(
+    host: str,
+    port: int,
+    address: str,
+    args: list[Any],
+    method: str,
+    *method_args: Any,
+) -> CommandResult:
+    client = _ardour().ArdourOSCClient(host, port)
+    try:
+        getattr(client, method)(*method_args)
+    finally:
+        client.close()
+    human = f"OSC {address}" + (f" {' '.join(str(a) for a in args)}" if args else "")
+    human += f" -> {host}:{port}"
+    return CommandResult(
+        data={"host": host, "port": port, "address": address, "args": args}, human=human
+    )
+
+
+def daw_osc_play_impl(host: str = "127.0.0.1", port: int = 3819) -> CommandResult:
+    return _osc_impl(host, port, "/transport_play", [], "play")
+
+
+def daw_osc_stop_impl(host: str = "127.0.0.1", port: int = 3819) -> CommandResult:
+    return _osc_impl(host, port, "/transport_stop", [], "stop")
+
+
+def daw_osc_save_impl(host: str = "127.0.0.1", port: int = 3819) -> CommandResult:
+    return _osc_impl(host, port, "/save_state", [], "save")
+
+
+def daw_osc_goto_start_impl(host: str = "127.0.0.1", port: int = 3819) -> CommandResult:
+    return _osc_impl(host, port, "/goto_start", [], "goto_start")
+
+
+def daw_osc_gain_impl(
+    strip_id: int, gain_db: float, host: str = "127.0.0.1", port: int = 3819
+) -> CommandResult:
+    return _osc_impl(
+        host, port, "/strip/gain", [strip_id, float(gain_db)], "set_gain", strip_id, gain_db
+    )
+
+
+def daw_osc_mute_impl(
+    strip_id: int, enabled: bool, host: str = "127.0.0.1", port: int = 3819
+) -> CommandResult:
+    return _osc_impl(
+        host, port, "/strip/mute", [strip_id, int(enabled)], "set_mute", strip_id, enabled
+    )
+
+
+def daw_osc_solo_impl(
+    strip_id: int, enabled: bool, host: str = "127.0.0.1", port: int = 3819
+) -> CommandResult:
+    return _osc_impl(
+        host, port, "/strip/solo", [strip_id, int(enabled)], "set_solo", strip_id, enabled
+    )
+
+
+def daw_osc_pan_impl(
+    strip_id: int, position: float, host: str = "127.0.0.1", port: int = 3819
+) -> CommandResult:
+    return _osc_impl(
+        host,
+        port,
+        "/strip/pan_stereo_position",
+        [strip_id, float(position)],
+        "set_pan",
+        strip_id,
+        position,
+    )
+
+
+def daw_osc_action_impl(action: str, host: str = "127.0.0.1", port: int = 3819) -> CommandResult:
+    return _osc_impl(host, port, "/access_action", [action], "action", action)
+
+
 # ---------------------------------------------------------------------------
 # Typer commands
 # ---------------------------------------------------------------------------
@@ -1361,6 +1443,154 @@ def daw_track_alignment_run(
             min_stretch_ratio=min_stretch_ratio,
             max_stretch_ratio=max_stretch_ratio,
         ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+_OSC_HOST = Annotated[str, typer.Option("--host", help="Ardour OSC host.")]
+_OSC_PORT = Annotated[int, typer.Option("--port", min=1, max=65535, help="Ardour OSC UDP port.")]
+
+
+@osc_app.command("play")
+def daw_osc_play(
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Start playback in the running Ardour session."""
+    run_command(
+        "daw ardour osc play", lambda: daw_osc_play_impl(host, port), fmt=fmt, as_json=as_json
+    )
+
+
+@osc_app.command("stop")
+def daw_osc_stop(
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Stop playback in the running Ardour session."""
+    run_command(
+        "daw ardour osc stop", lambda: daw_osc_stop_impl(host, port), fmt=fmt, as_json=as_json
+    )
+
+
+@osc_app.command("save")
+def daw_osc_save(
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Save the running Ardour session state."""
+    run_command(
+        "daw ardour osc save", lambda: daw_osc_save_impl(host, port), fmt=fmt, as_json=as_json
+    )
+
+
+@osc_app.command("goto-start")
+def daw_osc_goto_start(
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Move the playhead to the session start."""
+    run_command(
+        "daw ardour osc goto-start",
+        lambda: daw_osc_goto_start_impl(host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("gain")
+def daw_osc_gain(
+    strip_id: Annotated[int, typer.Argument(help="OSC strip id.")],
+    gain_db: Annotated[float, typer.Option("--db", help="Track gain in dB.")],
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Set an Ardour strip gain in dB."""
+    run_command(
+        "daw ardour osc gain",
+        lambda: daw_osc_gain_impl(strip_id, gain_db, host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("mute")
+def daw_osc_mute(
+    strip_id: Annotated[int, typer.Argument(help="OSC strip id.")],
+    enabled: Annotated[bool, typer.Option("--enabled/--disabled", help="Mute state.")] = True,
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Mute or unmute an Ardour strip."""
+    run_command(
+        "daw ardour osc mute",
+        lambda: daw_osc_mute_impl(strip_id, enabled, host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("solo")
+def daw_osc_solo(
+    strip_id: Annotated[int, typer.Argument(help="OSC strip id.")],
+    enabled: Annotated[bool, typer.Option("--enabled/--disabled", help="Solo state.")] = True,
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Solo or unsolo an Ardour strip."""
+    run_command(
+        "daw ardour osc solo",
+        lambda: daw_osc_solo_impl(strip_id, enabled, host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("pan")
+def daw_osc_pan(
+    strip_id: Annotated[int, typer.Argument(help="OSC strip id.")],
+    position: Annotated[float, typer.Argument(help="Stereo pan position.")],
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Set an Ardour strip stereo pan position."""
+    run_command(
+        "daw ardour osc pan",
+        lambda: daw_osc_pan_impl(strip_id, position, host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("action")
+def daw_osc_action(
+    name: Annotated[str, typer.Argument(help="Ardour action name.")],
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Trigger an Ardour action via /access_action."""
+    run_command(
+        "daw ardour osc action",
+        lambda: daw_osc_action_impl(name, host, port),
         fmt=fmt,
         as_json=as_json,
     )

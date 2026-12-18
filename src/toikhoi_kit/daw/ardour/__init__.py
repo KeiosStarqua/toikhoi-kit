@@ -28,6 +28,13 @@ from .automation import (
 )
 from .copy import copy_session
 from .open import OpenError, open_command, open_session
+from .osc import (
+    DEFAULT_OSC_HOST,
+    DEFAULT_OSC_PORT,
+    ArdourOSCClient,
+    decode_osc_message,
+    encode_osc_message,
+)
 from .plugins import (
     PLUGIN_PATH_OPTIONS,
     PluginInfo,
@@ -75,7 +82,10 @@ from .transaction import (
 
 __all__ = [
     "ALLOWED_BITS",
+    "DEFAULT_OSC_HOST",
+    "DEFAULT_OSC_PORT",
     "PLUGIN_PATH_OPTIONS",
+    "ArdourOSCClient",
     "ArdourProject",
     "ArdourProjectRegistry",
     "ArdourSession",
@@ -105,6 +115,8 @@ __all__ = [
     "commit_alignment_transaction",
     "copy_session",
     "create_session_backup",
+    "decode_osc_message",
+    "encode_osc_message",
     "fingerprint_session",
     "fit_track_grid",
     "generate_session_grid",
