@@ -456,7 +456,7 @@ def test_query_replies_and_strip_state() -> None:
     sock = FakeReplySocket([_reply("/strip/state", "MT", "Drums", 0, 2, 1, 0)])
     client = ArdourOSCClient(client=fake)
     state = client.query_strip_state(1, sock=sock)
-    assert fake.sent == [("/strip/state/#current_value", [1])]
+    assert fake.sent == [("/strip/state/#current_value", [0])]
     assert state == {
         "kind": "MT",
         "name": "Drums",

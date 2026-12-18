@@ -236,6 +236,13 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
   OSC strip identifiers (tracks first; master/monitor may be excluded from the strip list).
   Tests inject a fake client/socket; no real UDP in tests.
 - Ardour offline XML/CLI commands (`tk daw ardour session|track|region|plugin|automation|grid|project`, inspect/copy/render/alignment/transaction APIs) stay supported alongside live OSC; agents may choose either. Do not remove or replace them when extending live control.
+- Live OSC gotchas verified on Ardour 9.11: replies arrive on UDP 8000; `/access_action` takes
+  action names from `ardour9 -A` (e.g. `Common/Save`); `/strip/state/#current_value` indexes
+  routes from 0 while OSC strip ids start at 1 (client sends `strip_id - 1`); hiding a strip
+  (`/strip/hide`) removes it from the strip list so later numeric ids shift (re-query first;
+  strip_types bit 9 via `/set_surface` reveals hidden strips to unhide them); `/strip/gain`
+  queries use `fast_coefficient_to_dB` (~0.02 dB approximation); `/strip/pan_stereo_width`
+  setter was accepted but ignored by Ardour on a stereo audio track in live testing.
 - Ardour project registry: JSON at `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json`
   (`~/.config/...` fallback), keyed by session XML name unless `--name` overrides; CLI session
   commands resolve existing paths first, then registered names; successful `tk daw ardour open`

@@ -568,7 +568,8 @@ class ArdourOSCClient:
         self.strip(strip_id, "hide", int(bool(hidden)))
 
     def select_strip(self, strip_id: int) -> None:
-        self.strip(strip_id, "select", 1)
+        # Ardour ignores non-zero press events and selects on 0 (button release).
+        self.strip(strip_id, "select", 0)
 
     def set_polarity(self, strip_id: int, inverted: bool) -> None:
         self.strip(strip_id, "polarity", int(bool(inverted)))
@@ -635,9 +636,10 @@ class ArdourOSCClient:
         sock: Any | None = None,
     ) -> dict[str, Any] | None:
         """Query ``/strip/state`` and decode the ``#reply`` payload when present."""
+        # Ardour's /strip/state query indexes session routes from 0, while OSC strip ids start at 1.
         replies = self.request(
             "/strip/state/#current_value",
-            _strip_id(strip_id),
+            _strip_id(strip_id) - 1,
             timeout=timeout,
             reply_port=reply_port,
             sock=sock,
