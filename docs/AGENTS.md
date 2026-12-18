@@ -13,6 +13,7 @@ Durable user and contributor documentation for the SDK.
 - `docs/guides/development.md` — dev setup, pipeline config format, Ardour workflow.
 - `docs/specifications/tk-pack-v1.md` — TK Pack v1 manifest/collection/sample, catalog and CLI contract.
 - `docs/guides/creating-packs.md`, `docs/guides/consuming-packs.md` — authoring and agent/human pack workflows.
+- `docs/guides/ardour-live-control-roadmap.md` — proposed OSC/Lua/RPC live Ardour control roadmap (unimplemented).
 
 ## Local Contracts
 
