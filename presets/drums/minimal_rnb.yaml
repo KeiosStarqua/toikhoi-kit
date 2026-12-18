@@ -1,0 +1,10 @@
+name: minimal_rnb
+bpm: 92
+bars: 2
+steps_per_bar: 16
+instruments:
+  kick: [0, 7, 10]
+  snare: [4, 12]
+  clap: [4, 12]
+  hihat: [0, 2, 4, 6, 8, 10, 12, 14]
+  rim: [11]

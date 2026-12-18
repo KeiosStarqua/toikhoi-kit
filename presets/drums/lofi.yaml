@@ -1,0 +1,10 @@
+name: lofi
+bpm: 84
+bars: 2
+steps_per_bar: 16
+instruments:
+  kick: [0, 6, 10]
+  snare: [4, 12]
+  rim: [15]
+  hihat: [0, 2, 4, 6, 8, 10, 12, 14]
+  ride: [7]

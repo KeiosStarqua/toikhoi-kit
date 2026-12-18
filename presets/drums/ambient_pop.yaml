@@ -1,0 +1,10 @@
+name: ambient_pop
+bpm: 100
+bars: 2
+steps_per_bar: 16
+instruments:
+  kick: [0, 8]
+  clap: [4, 12]
+  hihat: [2, 6, 10, 14]
+  open_hat: [15]
+  ride: [0, 8]

@@ -1,0 +1,10 @@
+name: pop_ballad
+bpm: 76
+bars: 2
+steps_per_bar: 16
+instruments:
+  kick: [0, 8]
+  snare: [12]
+  hihat: [0, 4, 8, 12]
+  tom_low: [14]
+  crash: [0]
