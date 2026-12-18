@@ -460,6 +460,7 @@ def test_domain_help_does_not_import_audio_stack():
         "daw",
         "pipeline",
         "skill",
+        "slip-sound",
     )
     code = """
 import sys
@@ -469,7 +470,7 @@ result = CliRunner().invoke(app, [sys.argv[1], "--help"])
 assert result.exit_code == 0, result.output
 heavy = (
     "numpy", "scipy", "librosa", "soundfile", "soxr", "pyloudnorm", "pedalboard",
-    "music21", "mido", "pretty_midi", "yaml",
+    "music21", "mido", "pretty_midi", "yaml", "httpx",
     "toikhoi_kit.analysis", "toikhoi_kit.dsp", "toikhoi_kit.rhythm",
     "toikhoi_kit.providers", "toikhoi_kit.samples", "toikhoi_kit.mixing",
     "toikhoi_kit.mastering", "toikhoi_kit.arrangement", "toikhoi_kit.synthesis",
