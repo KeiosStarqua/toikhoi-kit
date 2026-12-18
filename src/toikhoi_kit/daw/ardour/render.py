@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
+from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +40,17 @@ def _decode(value: Any) -> str:
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
     return str(value)
+
+
+def timestamp_suffix(moment: datetime | None = None) -> str:
+    """Return the output filename timestamp postfix, e.g. ``20261218-093000``."""
+    return (moment or datetime.now()).strftime("%Y%m%d-%H%M%S")
+
+
+def timestamped_path(path: str | Path, stamp: str | None = None) -> Path:
+    """Append ``_<YYYYMMDD-HHMMSS>`` before the file suffix."""
+    p = Path(path)
+    return p.with_name(f"{p.stem}_{stamp or timestamp_suffix()}{p.suffix}")
 
 
 def _session(session: ArdourSession | str | Path) -> ArdourSession:
@@ -76,25 +90,36 @@ def render_command(
     ]
 
 
-def render_session(
-    session: ArdourSession | str | Path,
-    out_path: str | Path,
-    bits: int = 24,
-    executable: str | Path | None = None,
-    timeout: float | None = None,
-    dry_run: bool = False,
-) -> Path | list[str]:
-    """Render an Ardour session to ``out_path`` with ``ardour9-export``.
+def _validate_mute_routes(session: ArdourSession, mute_routes: Sequence[str]) -> None:
+    known = {r.get("name") for r in session.root.findall("Routes/Route")}
+    missing = sorted(set(mute_routes) - known)
+    if missing:
+        raise ValueError(f"unknown route(s) to mute: {', '.join(missing)}")
 
-    ``dry_run=True`` returns the planned command list without executing it.
-    Otherwise returns ``out_path`` after a successful (exit 0) render.
-    """
+
+def _mute_xml(session_file: Path, mute_routes: Sequence[str]) -> None:
+    tree = ET.parse(session_file)
+    root = tree.getroot()
+    wanted = set(mute_routes)
+    for route in root.findall("Routes/Route"):
+        if route.get("name") not in wanted:
+            continue
+        mute_master = route.find("MuteMaster")
+        if mute_master is not None:
+            mute_master.set("muted", "1")
+        for control in route.findall("Controllable"):
+            if control.get("name") == "mute":
+                control.set("value", "1")
+        for control in route.findall("Processor/Controllable"):
+            if control.get("name") == "mute":
+                control.set("value", "1")
+    ET.indent(tree, space="  ")
+    xml = ET.tostring(root, encoding="unicode").replace(" />", "/>")
+    session_file.write_text('<?xml version="1.0" encoding="UTF-8"?>\n' + xml + "\n", encoding="utf-8")
+
+
+def _execute(command: list[str], out_path: str | Path, timeout: float | None) -> Path:
     out = Path(out_path)
-    command = render_command(
-        session, out, bits=bits, executable=executable
-    )
-    if dry_run:
-        return command
     out.parent.mkdir(parents=True, exist_ok=True)
     try:
         proc = subprocess.run(
@@ -128,3 +153,38 @@ def render_session(
             stderr=proc.stderr,
         )
     return out
+
+
+def render_session(
+    session: ArdourSession | str | Path,
+    out_path: str | Path,
+    bits: int = 24,
+    executable: str | Path | None = None,
+    timeout: float | None = None,
+    dry_run: bool = False,
+    mute_routes: Sequence[str] = (),
+) -> Path | list[str]:
+    """Render an Ardour session to ``out_path`` with ``ardour9-export``.
+
+    ``mute_routes`` temporarily mutes named track/bus routes in the session XML
+    during the render (e.g. ``("Vocal Bus",)`` for an instrumental beat) and
+    restores the session file and ``instant.xml`` afterwards. ``dry_run=True``
+    returns the planned command list without executing it.
+    """
+    sess = _session(session)
+    _validate_mute_routes(sess, mute_routes)
+    command = render_command(session, out_path, bits=bits, executable=executable)
+    if dry_run:
+        return command
+    if not mute_routes:
+        return _execute(command, out_path, timeout)
+    xml_backup = sess.file.read_bytes()
+    instant = sess.session_dir / "instant.xml"
+    instant_backup = instant.read_bytes() if instant.exists() else None
+    try:
+        _mute_xml(sess.file, mute_routes)
+        return _execute(command, out_path, timeout)
+    finally:
+        sess.file.write_bytes(xml_backup)
+        if instant_backup is not None:
+            instant.write_bytes(instant_backup)

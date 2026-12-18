@@ -11,7 +11,14 @@ from .automation import (
 from .copy import copy_session
 from .plugins import PluginInfo, list_plugins
 from .regions import RegionInfo, list_regions, region_at_time
-from .render import ALLOWED_BITS, RenderError, render_command, render_session
+from .render import (
+    ALLOWED_BITS,
+    RenderError,
+    render_command,
+    render_session,
+    timestamp_suffix,
+    timestamped_path,
+)
 from .session import ArdourSession, MarkerInfo
 from .tracks import TrackInfo, get_track, list_tracks
 
@@ -37,5 +44,7 @@ __all__ = [
     "region_at_time",
     "render_command",
     "render_session",
+    "timestamp_suffix",
+    "timestamped_path",
     "track_automation",
 ]

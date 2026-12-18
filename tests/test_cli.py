@@ -112,3 +112,22 @@ def test_qc_waveform_scans_and_exits_nonzero_on_click(tmp_path):
     result = runner.invoke(app, ["qc", "waveform", str(faded)])
     assert result.exit_code == 0
     assert "flagged: 0" in result.stdout
+
+
+def test_daw_ardour_render_timestamp_and_mute_dry_run(tmp_path):
+    # dry-run path validation uses an existing session fixture-like file
+    from test_ardour import SESSION_XML
+
+    from toikhoi_kit.daw.ardour import ArdourSession
+
+    session_dir = tmp_path / "demo"
+    session_dir.mkdir()
+    (session_dir / "demo.ardour").write_text(SESSION_XML, encoding="utf-8")
+    out = tmp_path / "mix.wav"
+    result = runner.invoke(app, ["daw", "ardour", "render", str(session_dir), "--out", str(out), "--stamp", "20261218-093000", "--dry-run"])
+    assert result.exit_code == 0, result.stdout
+    assert "mix_20261218-093000.wav" in result.stdout
+    result = runner.invoke(app, ["daw", "ardour", "render", str(session_dir), "--out", str(out), "--mute", "Drums", "--no-timestamp", "--dry-run"])
+    assert result.exit_code == 0, result.stdout
+    assert str(out) in result.stdout
+    assert ArdourSession(session_dir).file.is_file()

@@ -1090,16 +1090,24 @@ def ardour_copy(
 @ardour_app.command("render")
 def ardour_render(
     path: Path = typer.Argument(..., exists=True, help="Ardour session dir or .ardour file."),
-    out: Path = typer.Option(..., "--out", "-o", help="Output WAV path."),
+    out: Path = typer.Option(..., "--out", "-o", help="Output WAV path (timestamp is appended unless --no-timestamp)."),
     bits: int = typer.Option(24, "--bits"),
+    mute: list[str] | None = typer.Option(
+        None, "--mute", help="Route/bus name to mute for this render (repeatable)."
+    ),
+    timestamp: bool = typer.Option(
+        True, "--timestamp/--no-timestamp", help="Append _YYYYMMDD-HHMMSS to the output filename."
+    ),
+    stamp: str | None = typer.Option(None, "--stamp", help="Override the timestamp postfix (testing/repro)."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the render command without running."),
 ) -> None:
     """Render an Ardour session headlessly with ardour9-export."""
-    from ..daw.ardour import ArdourSession, render_session
+    from ..daw.ardour import ArdourSession, render_session, timestamped_path
 
+    target = timestamped_path(out, stamp) if timestamp else out
     try:
         session = ArdourSession(path)
-        result = render_session(session, out, bits=bits, dry_run=dry_run)
+        result = render_session(session, target, bits=bits, dry_run=dry_run, mute_routes=mute or ())
     except Exception as exc:
         _fail(str(exc))
     if dry_run:

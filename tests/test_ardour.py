@@ -23,6 +23,8 @@ from toikhoi_kit.daw.ardour import (
     parse_automation_events,
     region_at_time,
     render_session,
+    timestamp_suffix,
+    timestamped_path,
     track_automation,
 )
 
@@ -339,3 +341,41 @@ def test_render_fake_executable_success_and_failure(
     assert excinfo.value.command[0] == str(fail_script)
     assert "boom: session failed" in excinfo.value.stderr
     assert "boom: session failed" in str(excinfo.value)
+
+
+def test_timestamp_postfix():
+    from datetime import datetime
+
+    moment = datetime(2026, 12, 18, 9, 30, 0)
+    assert timestamp_suffix(moment) == "20261218-093000"
+    assert timestamped_path("out/v6_final.wav", "20261218-093000") == Path("out/v6_final_20261218-093000.wav")
+
+
+def test_render_mute_routes_restores_session(
+    tmp_path: Path, demo_session: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session_dir, session_file = demo_session
+    original = session_file.read_text(encoding="utf-8")
+    instant = session_dir / "instant.xml"
+    instant.write_text("<instant/>", encoding="utf-8")
+    snapshot = tmp_path / "muted.xml"
+    fake = tmp_path / "fake-ardour-export"
+    fake.write_text(
+        "#!/bin/sh\n"
+        "cp \"$5/demo.ardour\" \"$SNAPSHOT\"\n"
+        "printf '<instant>export</instant>' > \"$5/instant.xml\"\n"
+        "exit 0\n"
+    )
+    fake.chmod(0o755)
+    monkeypatch.setenv("SNAPSHOT", str(snapshot))
+    out = tmp_path / "beat.wav"
+    result = render_session(session_dir, out, executable=fake, mute_routes=("Drums",))
+    assert result == out
+    assert not out.exists()
+    muted_xml = snapshot.read_text(encoding="utf-8")
+    assert 'name="Drums"' in muted_xml
+    assert 'muted="1"' in muted_xml
+    assert session_file.read_text(encoding="utf-8") == original
+    assert instant.read_text(encoding="utf-8") == "<instant/>"
+    with pytest.raises(ValueError, match="unknown route"):
+        render_session(session_dir, out, executable=fake, mute_routes=("NoSuchBus",))
