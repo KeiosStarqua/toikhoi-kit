@@ -2,6 +2,8 @@
 
 Run `tk --help` or `tk <group> --help` for the CLI. All audio functions take/return
 `toikhoi_kit.core.AudioBuffer` (float32, shape `(channels, frames)`) and are non-destructive.
+CLI output is JSON when stdout is piped (agents/scripts) or `--json` is passed, and a short
+human view when stdout is a terminal. `tk skills show` and `--skills` always print raw Markdown.
 
 ```python
 from toikhoi_kit.core import AudioBuffer, TempoMap, mix_buffers

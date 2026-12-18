@@ -61,8 +61,9 @@ tk skills install                     # delegates to bunx skills, falls back to 
 tk skills install --dry-run --skill 'tk-*'
 ```
 
-All commands support `--help`; most commands accept `--json` and never overwrite their source
-audio in place.
+All commands support `--help`. Output follows herdr-core: a terminal (TTY) gets the short human
+view, piped stdout (scripts/agents) gets JSON automatically, and `--json` forces JSON even in a
+terminal. Commands never overwrite their source audio in place.
 
 ## Modules
 

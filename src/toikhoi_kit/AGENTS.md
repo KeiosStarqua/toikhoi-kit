@@ -77,6 +77,11 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 - Module folders use `__init__.py` re-exports for their public API; keep public surfaces small
   and typed.
 - Deterministic algorithms accept/use an explicit `seed`; default seeds are fixed.
+- `cli`: `tk` follows herdr-core output mode — a TTY stdout gets the short human view, piped
+  stdout (scripts/agents) gets JSON automatically, `--json` forces JSON anywhere; errors are a
+  JSON envelope on stderr in JSON mode, and `tk skills show`/`--skills` always print raw Markdown.
+- `tk` commands use `_emit(data, human, as_json)` so every command computes both forms instead
+  of branching on TTY inline; tests patch `toikhoi_kit.cli._stdout_is_tty` for the human view.
 - Never hardcode song names, vocal paths, BPMs, keys, session names or absolute paths.
 - Do not add heavy AI deps at import time; keep them under the optional `ai` extra.
 - Pipeline stage boundaries intentionally catch broad exceptions to record them in the manifest;

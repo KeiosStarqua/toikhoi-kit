@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -61,13 +62,34 @@ app.add_typer(skills_app, name="skills")
 daw_app.add_typer(ardour_app, name="ardour")
 
 
-def _fail(message: str, code: int = 1) -> NoReturn:
-    typer.echo(f"Error: {message}", err=True)
+def _stdout_is_tty() -> bool:
+    return sys.stdout.isatty()
+
+
+def _json_mode(as_json: bool = False) -> bool:
+    # herdr-core rule: --json forces JSON, otherwise a terminal gets the human view and a pipe gets JSON.
+    return as_json or not _stdout_is_tty()
+
+
+def _fail(message: str, code: int = 1, *, as_json: bool = False) -> NoReturn:
+    if _json_mode(as_json or "--json" in sys.argv):
+        body = {"error": {"message": message}}
+        typer.echo(json.dumps(body, ensure_ascii=False, default=str), err=True)
+    else:
+        typer.echo(f"error: {message}", err=True)
     raise typer.Exit(code)
 
 
 def _print_json(data: Any) -> None:
     typer.echo(json.dumps(data, indent=2, ensure_ascii=False, default=str))
+
+
+def _emit(data: Any, human: str | list[str], as_json: bool = False) -> None:
+    if _json_mode(as_json):
+        _print_json(data)
+        return
+    for line in [human] if isinstance(human, str) else human:
+        typer.echo(line)
 
 
 def _guard_output(src: Path, dst: Path) -> None:
@@ -82,7 +104,10 @@ def _write_result(buffer: AudioBuffer, dst: Path, src: Path | None = None) -> No
         buffer.save(dst)
     except Exception as exc:
         _fail(f"could not write {dst}: {exc}")
-    typer.echo(f"Wrote {dst} ({buffer.duration:.3f}s, {buffer.sample_rate} Hz, {buffer.channels}ch)")
+
+
+def _wrote(buffer: AudioBuffer, dst: Path) -> str:
+    return f"Wrote {dst} ({buffer.duration:.3f}s, {buffer.sample_rate} Hz, {buffer.channels}ch)"
 
 
 def _version_callback(value: bool) -> None:
@@ -130,11 +155,7 @@ def audio_inspect(
     except Exception as exc:
         _fail(f"cannot load {path}: {exc}")
     info = {"path": str(path), **buf.info()}
-    if as_json:
-        _print_json(info)
-    else:
-        for key, value in info.items():
-            typer.echo(f"{key}: {value}")
+    _emit(info, [f"{key}: {value}" for key, value in info.items()], as_json)
 
 
 @audio_app.command("normalize")
@@ -151,8 +172,7 @@ def audio_normalize(
     except Exception as exc:
         _fail(str(exc))
     _write_result(buf, out, src)
-    if as_json:
-        _print_json({"out": str(out), **buf.info()})
+    _emit({"out": str(out), **buf.info()}, _wrote(buf, out), as_json)
 
 
 @audio_app.command("trim")
@@ -170,8 +190,7 @@ def audio_trim(
     except Exception as exc:
         _fail(str(exc))
     _write_result(buf, out, src)
-    if as_json:
-        _print_json({"out": str(out), **buf.info()})
+    _emit({"out": str(out), **buf.info()}, _wrote(buf, out), as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -193,16 +212,16 @@ def vocal_analyze(
 ) -> None:
     """Analyze vocal pitch contour, phrases, breath, silence and intensity regions."""
     report = _analyze_vocal(path, bpm, key)
-    if as_json:
-        _print_json(report.to_dict())
-        return
-    typer.echo(f"duration: {report.duration:.2f}s")
-    typer.echo(f"phrases: {len(report.phrases)}")
-    typer.echo(f"breath_regions: {len(report.breath_regions)}")
-    typer.echo(f"silence_regions: {len(report.silence_regions)}")
-    typer.echo(f"high_intensity_regions: {len(report.high_intensity_regions)}")
+    human = [
+        f"duration: {report.duration:.2f}s",
+        f"phrases: {len(report.phrases)}",
+        f"breath_regions: {len(report.breath_regions)}",
+        f"silence_regions: {len(report.silence_regions)}",
+        f"high_intensity_regions: {len(report.high_intensity_regions)}",
+    ]
     for sec in report.suggested_sections:
-        typer.echo(f"  {sec.start:.2f}-{sec.end:.2f}s: {sec.suggestion} ({sec.reason})")
+        human.append(f"  {sec.start:.2f}-{sec.end:.2f}s: {sec.suggestion} ({sec.reason})")
+    _emit(report.to_dict(), human, as_json)
 
 
 @vocal_app.command("phrases")
@@ -215,11 +234,11 @@ def vocal_phrases(
     """List detected vocal phrase regions."""
     report = _analyze_vocal(path, bpm, key)
     data = [{"start": p.start, "end": p.end} for p in report.phrases]
-    if as_json:
-        _print_json(data)
-    else:
-        for i, p in enumerate(data, 1):
-            typer.echo(f"{i:02d}  {p['start']:.3f} - {p['end']:.3f}  ({p['end'] - p['start']:.3f}s)")
+    human = [
+        f"{i:02d}  {p['start']:.3f} - {p['end']:.3f}  ({p['end'] - p['start']:.3f}s)"
+        for i, p in enumerate(data, 1)
+    ]
+    _emit(data, human, as_json)
 
 
 @vocal_app.command("pitch")
@@ -241,13 +260,12 @@ def vocal_pitch(
         "times": [round(float(t), 3) for t in contour.time[:10]],
         "hz": [round(float(h), 2) for h in contour.hz[:10]],
     }
-    if as_json:
-        _print_json(summary)
-    else:
-        typer.echo(
-            f"frames: {summary['frames']}, voiced: {summary['voiced_frames']}, "
-            f"range: {summary['min_hz']} .. {summary['max_hz']} Hz"
-        )
+    _emit(
+        summary,
+        f"frames: {summary['frames']}, voiced: {summary['voiced_frames']}, "
+        f"range: {summary['min_hz']} .. {summary['max_hz']} Hz",
+        as_json,
+    )
 
 
 @vocal_app.command("intensity")
@@ -260,11 +278,11 @@ def vocal_intensity(
     """List high-intensity vocal regions (scream/peak candidates; confirm by ear)."""
     report = _analyze_vocal(path, bpm, key)
     data = [{"start": r.start, "end": r.end, "score": r.score} for r in report.high_intensity_regions]
-    if as_json:
-        _print_json(data)
-    else:
-        for i, r in enumerate(data, 1):
-            typer.echo(f"{i:02d}  {r['start']:.3f} - {r['end']:.3f}  score={r['score']}")
+    human = [
+        f"{i:02d}  {r['start']:.3f} - {r['end']:.3f}  score={r['score']}"
+        for i, r in enumerate(data, 1)
+    ]
+    _emit(data, human, as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -302,33 +320,30 @@ def harmony_validate(
         _fail("provide a chords file or --chords 'C, G, Am, F'")
     engine = HarmonyEngine(key=key or file_key or "C major", bpm=bpm)
     report = engine.validate_progression(chord_list)
-    if as_json:
-        _print_json(
+    data = {
+        "ok": report.ok,
+        "key": report.key,
+        "items": [
             {
-                "ok": report.ok,
-                "key": report.key,
-                "items": [
-                    {
-                        "symbol": i.symbol,
-                        "degree": i.degree_label,
-                        "diatonic": i.diatonic,
-                        "notes": i.notes,
-                        "issues": i.issues,
-                    }
-                    for i in report.items
-                ],
-                "issues": report.issues,
+                "symbol": i.symbol,
+                "degree": i.degree_label,
+                "diatonic": i.diatonic,
+                "notes": i.notes,
+                "issues": i.issues,
             }
-        )
-    else:
-        typer.echo(f"{'OK' if report.ok else 'INVALID'}  key={report.key}")
-        for item in report.items:
-            suffix = "" if item.diatonic else "  (non-diatonic)"
-            typer.echo(f"  {item.symbol:<10} {item.degree_label:<6}{suffix}")
-            for issue in item.issues:
-                typer.echo(f"    - {issue}")
-        for issue in report.issues:
-            typer.echo(f"  issue: {issue}")
+            for i in report.items
+        ],
+        "issues": report.issues,
+    }
+    human = [f"{'OK' if report.ok else 'INVALID'}  key={report.key}"]
+    for item in report.items:
+        suffix = "" if item.diatonic else "  (non-diatonic)"
+        human.append(f"  {item.symbol:<10} {item.degree_label:<6}{suffix}")
+        for issue in item.issues:
+            human.append(f"    - {issue}")
+    for issue in report.issues:
+        human.append(f"  issue: {issue}")
+    _emit(data, human, as_json)
     if not report.ok:
         raise typer.Exit(1)
 
@@ -342,10 +357,7 @@ def harmony_suggest(
     """Suggest a diatonic chord progression in a key."""
     engine = HarmonyEngine(key=key)
     progression = engine.suggest_chords(bars=bars)
-    if as_json:
-        _print_json({"key": key, "bars": bars, "chords": progression})
-    else:
-        typer.echo(" | ".join(progression))
+    _emit({"key": key, "bars": bars, "chords": progression}, " | ".join(progression), as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -366,11 +378,7 @@ def _pattern(style: str, bpm: float | None, bars: int | None, seed: int, humaniz
 def rhythm_list(as_json: bool = typer.Option(False, "--json")) -> None:
     """List built-in drum pattern presets."""
     presets = list_presets()
-    if as_json:
-        _print_json(presets)
-    else:
-        for name in presets:
-            typer.echo(name)
+    _emit(presets, list(presets), as_json)
 
 
 @rhythm_app.command("generate")
@@ -381,6 +389,7 @@ def rhythm_generate(
     bars: int | None = typer.Option(None, "--bars"),
     seed: int = typer.Option(0, "--seed"),
     humanize: bool = typer.Option(True, "--humanize/--no-humanize"),
+    as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Generate a drum pattern MIDI file from a preset."""
     pattern = _pattern(style, bpm, bars, seed, humanize)
@@ -388,7 +397,12 @@ def rhythm_generate(
         path = pattern.export_midi(out)
     except Exception as exc:
         _fail(str(exc))
-    typer.echo(f"Wrote {path} ({len(pattern.events())} notes, {pattern.bpm} BPM, {pattern.bars} bars)")
+    notes = len(pattern.events())
+    _emit(
+        {"out": str(path), "notes": notes, "bpm": pattern.bpm, "bars": pattern.bars},
+        f"Wrote {path} ({notes} notes, {pattern.bpm} BPM, {pattern.bars} bars)",
+        as_json,
+    )
 
 
 @rhythm_app.command("render")
@@ -408,10 +422,11 @@ def rhythm_render(
         buf.save(out)
     except Exception as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json({"out": str(out), **buf.info()})
-    else:
-        typer.echo(f"Wrote {out} ({buf.duration:.3f}s, {buf.sample_rate} Hz)")
+    _emit(
+        {"out": str(out), **buf.info()},
+        f"Wrote {out} ({buf.duration:.3f}s, {buf.sample_rate} Hz)",
+        as_json,
+    )
 
 
 @rhythm_app.command("audition")
@@ -421,12 +436,13 @@ def rhythm_audition(
     bpm: float | None = typer.Option(None, "--bpm"),
     bars: int | None = typer.Option(None, "--bars"),
     seed: int = typer.Option(0, "--seed"),
+    as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Render a preset to a quick audition WAV (default out/audition_<style>.wav)."""
     target = out or Path("out") / f"audition_{style.replace('-', '_')}.wav"
     pattern = _pattern(style, bpm, bars, seed, True)
     pattern.render().save(target)
-    typer.echo(f"Wrote {target}")
+    _emit({"out": str(target)}, f"Wrote {target}", as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -465,11 +481,14 @@ def sample_ingest(
         reg.save()
     except Exception as exc:
         _fail(f"ingest failed: {exc}")
-    if as_json:
-        _print_json(saved.model_dump())
-    else:
-        typer.echo(f"Registered {saved.id}: instrument={saved.instrument} style={saved.style} bpm={saved.bpm} key={saved.key}")
-        typer.echo(f"Registry: {registry}")
+    _emit(
+        saved.model_dump(),
+        [
+            f"Registered {saved.id}: instrument={saved.instrument} style={saved.style} bpm={saved.bpm} key={saved.key}",
+            f"Registry: {registry}",
+        ],
+        as_json,
+    )
 
 
 @sample_app.command("analyze")
@@ -482,11 +501,7 @@ def sample_analyze(
         analysis = Sample.ingest(path).analyze()
     except Exception as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json(analysis)
-    else:
-        for key, value in analysis.items():
-            typer.echo(f"{key}: {value}")
+    _emit(analysis, [f"{key}: {value}" for key, value in analysis.items()], as_json)
 
 
 @sample_app.command("chop")
@@ -527,12 +542,11 @@ def sample_chop(
         written.append(str(dst))
     if reg is not None:
         reg.save()
-    if as_json:
-        _print_json({"clips": written, "count": len(written)})
-    else:
-        typer.echo(f"Wrote {len(written)} clip(s) to {out_dir}")
-        for p in written:
-            typer.echo(f"  {p}")
+    _emit(
+        {"clips": written, "count": len(written)},
+        [f"Wrote {len(written)} clip(s) to {out_dir}", *[f"  {p}" for p in written]],
+        as_json,
+    )
 
 
 @sample_app.command("search")
@@ -554,13 +568,15 @@ def sample_search(
         )
     except Exception as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json([m.model_dump() for m in results])
-    else:
-        if not results:
-            typer.echo("No samples matched.")
-        for m in results:
-            typer.echo(f"{m.id}  instrument={m.instrument} style={m.style} bpm={m.bpm} tags={m.tags} path={m.path}")
+    human = (
+        ["No samples matched."]
+        if not results
+        else [
+            f"{m.id}  instrument={m.instrument} style={m.style} bpm={m.bpm} tags={m.tags} path={m.path}"
+            for m in results
+        ]
+    )
+    _emit([m.model_dump() for m in results], human, as_json)
 
 
 @sample_app.command("validate")
@@ -591,12 +607,11 @@ def sample_validate(
         if issues:
             bad += 1
         report.append({"path": str(p), "issues": issues})
-    if as_json:
-        _print_json(report)
-    else:
-        for item in report:
-            status = "OK" if not item["issues"] else "ISSUES: " + "; ".join(item["issues"])
-            typer.echo(f"{item['path']}: {status}")
+    human = [
+        f"{item['path']}: {'OK' if not item['issues'] else 'ISSUES: ' + '; '.join(item['issues'])}"
+        for item in report
+    ]
+    _emit(report, human, as_json)
     if bad:
         raise typer.Exit(1)
 
@@ -629,8 +644,7 @@ def dsp_compress(
     except Exception as exc:
         _fail(str(exc))
     _write_result(result, out, src)
-    if as_json:
-        _print_json({"out": str(out), **result.info()})
+    _emit({"out": str(out), **result.info()}, _wrote(result, out), as_json)
 
 
 @dsp_app.command("filter")
@@ -655,8 +669,7 @@ def dsp_filter(
     except Exception as exc:
         _fail(str(exc))
     _write_result(result, out, src)
-    if as_json:
-        _print_json({"out": str(out), **result.info()})
+    _emit({"out": str(out), **result.info()}, _wrote(result, out), as_json)
 
 
 @dsp_app.command("spectrogram")
@@ -665,6 +678,7 @@ def dsp_spectrogram(
     out: Path = typer.Option(..., "--out", "-o", help="Output PNG/SVG path."),
     n_fft: int = typer.Option(2048, "--n-fft"),
     hop_length: int = typer.Option(512, "--hop"),
+    as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Render a log-frequency spectrogram image."""
     try:
@@ -689,7 +703,7 @@ def dsp_spectrogram(
         plt.close(fig)
     except Exception as exc:
         _fail(f"spectrogram failed: {exc}")
-    typer.echo(f"Wrote {out}")
+    _emit({"out": str(out)}, f"Wrote {out}", as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -712,19 +726,19 @@ def arrange_inspect(
     ir = song.to_ir()
     data = ir.model_dump() if hasattr(ir, "model_dump") else dict(ir)
     data["issues"] = song.validate()
-    if as_json:
-        _print_json(data)
-        return
-    typer.echo(f"name: {song.name}  bpm: {song.bpm}  key: {song.key}  total_bars: {song.total_bars}")
+    human = [
+        f"name: {song.name}  bpm: {song.bpm}  key: {song.key}  total_bars: {song.total_bars}"
+    ]
     for sec in data.get("sections", []):
-        typer.echo(
+        human.append(
             f"  {sec.get('name'):<12} bars={sec.get('bars')} start_bar={sec.get('start_bar')} "
             f"tracks={','.join(sec.get('tracks', []))}"
         )
     if data["issues"]:
-        typer.echo("issues:")
+        human.append("issues:")
         for issue in data["issues"]:
-            typer.echo(f"  - {issue}")
+            human.append(f"  - {issue}")
+    _emit(data, human, as_json)
 
 
 @arrange_app.command("validate")
@@ -735,14 +749,11 @@ def arrange_validate(
     """Validate an arrangement YAML file."""
     song = _load_song_or_fail(path)
     issues = song.validate()
-    if as_json:
-        _print_json({"ok": not issues, "issues": issues})
-    elif not issues:
-        typer.echo(f"OK  {path} ({song.total_bars} bars, {len(song.tracks)} tracks)")
+    if not issues:
+        human = [f"OK  {path} ({song.total_bars} bars, {len(song.tracks)} tracks)"]
     else:
-        typer.echo(f"INVALID  {path}")
-        for issue in issues:
-            typer.echo(f"  - {issue}")
+        human = [f"INVALID  {path}", *[f"  - {issue}" for issue in issues]]
+    _emit({"ok": not issues, "issues": issues}, human, as_json)
     if issues:
         raise typer.Exit(1)
 
@@ -755,19 +766,14 @@ def arrange_diff(
 ) -> None:
     """Diff two arrangement YAML files."""
     changes = diff_arrangements(_load_song_or_fail(a), _load_song_or_fail(b))
-    if as_json:
-        _print_json(changes)
-    elif not changes:
-        typer.echo("No differences.")
-    else:
-        for line in changes:
-            typer.echo(line)
+    _emit(changes, list(changes) if changes else "No differences.", as_json)
 
 
 @arrange_app.command("build")
 def arrange_build(
     path: Path = typer.Argument(..., exists=True, dir_okay=False),
     out: Path | None = typer.Option(None, "--out", "-o", help="Output IR JSON path."),
+    as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Validate an arrangement and write its DAW-agnostic IR JSON."""
     song = _load_song_or_fail(path)
@@ -779,7 +785,7 @@ def arrange_build(
     target = out or Path("out") / f"{path.stem}.ir.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    typer.echo(f"Wrote {target}")
+    _emit({"out": str(target)}, f"Wrote {target}", as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -802,11 +808,7 @@ def mix_gain_stage(
         gains = gain_stage(tracks, target_rms_db=target_rms_db)
     except Exception as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json(gains)
-    else:
-        for name, db in gains.items():
-            typer.echo(f"{name}: {db:+.2f} dB")
+    _emit(gains, [f"{name}: {db:+.2f} dB" for name, db in gains.items()], as_json)
 
 
 @mix_app.command("sidechain")
@@ -835,8 +837,7 @@ def mix_sidechain(
     except Exception as exc:
         _fail(str(exc))
     _write_result(result, out, target)
-    if as_json:
-        _print_json({"out": str(out), **result.info()})
+    _emit({"out": str(out), **result.info()}, _wrote(result, out), as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -852,13 +853,16 @@ def qc_audio(
         report = analyze_master(AudioBuffer.load(path))
     except Exception as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json(report)
-    else:
-        typer.echo(f"lufs: {report['lufs']:.2f}")
-        typer.echo(f"peak_db: {report['peak_db']:.2f}")
-        typer.echo(f"true_peak_db: {report['true_peak_db']:.2f}")
-        typer.echo(f"clipping: {report['clipping']}")
+    _emit(
+        report,
+        [
+            f"lufs: {report['lufs']:.2f}",
+            f"peak_db: {report['peak_db']:.2f}",
+            f"true_peak_db: {report['true_peak_db']:.2f}",
+            f"clipping: {report['clipping']}",
+        ],
+        as_json,
+    )
     if report["clipping"]:
         raise typer.Exit(1)
 
@@ -884,21 +888,21 @@ def qc_waveform(
         end8_limit=end8_limit,
         dc_limit=dc_limit,
     )
-    if as_json:
-        _print_json(report)
-    else:
-        s = report["summary"]
-        typer.echo(
+    s = report["summary"]
+    human = [
+        (
             f"files: {s['files']}  flagged: {s['flagged']}  "
             f"start: {s['start_boundary_issues']}  end: {s['end_boundary_issues']}  "
             f"clipping: {s['clipping']}  dc: {s['dc_offset']}"
         )
-        for f in report["files"]:
-            if f.get("flags"):
-                typer.echo(
-                    f"  {f['path']}: {', '.join(f['flags'])} "
-                    f"(start={f.get('start_abs')}, end={f.get('end_abs')})"
-                )
+    ]
+    for f in report["files"]:
+        if f.get("flags"):
+            human.append(
+                f"  {f['path']}: {', '.join(f['flags'])} "
+                f"(start={f.get('start_abs')}, end={f.get('end_abs')})"
+            )
+    _emit(report, human, as_json)
     if not report["ok"]:
         raise typer.Exit(1)
 
@@ -911,10 +915,12 @@ def qc_arrangement(
     """Arrangement QC (alias for arrange validate)."""
     song = _load_song_or_fail(path)
     issues = song.validate()
-    if as_json:
-        _print_json({"ok": not issues, "issues": issues})
-    else:
-        typer.echo("OK" if not issues else "ISSUES:\n" + "\n".join(f"  - {i}" for i in issues))
+    human = (
+        "OK"
+        if not issues
+        else "ISSUES:\n" + "\n".join(f"  - {issue}" for issue in issues)
+    )
+    _emit({"ok": not issues, "issues": issues}, human, as_json)
     if issues:
         raise typer.Exit(1)
 
@@ -931,12 +937,9 @@ def qc_session(
         info = ArdourSession(path).inspect()
     except Exception as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json(info)
-    else:
-        typer.echo(f"name: {info.get('name')}  bpm: {info.get('bpm')}  sr: {info.get('sample_rate')}")
-        for tr in info.get("tracks", []):
-            typer.echo(f"  {tr}")
+    human = [f"name: {info.get('name')}  bpm: {info.get('bpm')}  sr: {info.get('sample_rate')}"]
+    human.extend(f"  {tr}" for tr in info.get("tracks", []))
+    _emit(info, human, as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -959,13 +962,12 @@ def pipeline_run(
         {"name": r.name, "status": r.status, "key": r.key, "result": r.result, "error": r.error}
         for r in results
     ]
-    if as_json:
-        _print_json(payload)
-    else:
-        for r in results:
-            typer.echo(f"[{r.status}] {r.name} ({r.key})")
-            if r.error:
-                typer.echo(f"  error: {r.error}")
+    human: list[str] = []
+    for r in results:
+        human.append(f"[{r.status}] {r.name} ({r.key})")
+        if r.error:
+            human.append(f"  error: {r.error}")
+    _emit(payload, human, as_json)
     if any(r.status == "failed" for r in results):
         raise typer.Exit(1)
 
@@ -1005,10 +1007,7 @@ def generate_sample(
             provider = MozartProvider.from_env()
             if dry_run:
                 result = provider.estimate(request)
-                if as_json:
-                    _print_json(result)
-                else:
-                    typer.echo(json.dumps(result, indent=2, default=str))
+                _emit(result, json.dumps(result, indent=2, default=str), as_json)
                 return
             job = provider.generate(request)
             paths = provider.wait_and_download(job, out_dir, fmt=fmt)
@@ -1016,12 +1015,11 @@ def generate_sample(
             _fail(f"unknown provider {provider_name!r} (use mozart or local)")
     except Exception as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json({"job_id": job.id, "status": job.status, "outputs": [str(p) for p in paths]})
-    else:
-        typer.echo(f"job {job.id}: {job.status}")
-        for p in paths:
-            typer.echo(f"  {p}")
+    _emit(
+        {"job_id": job.id, "status": job.status, "outputs": [str(p) for p in paths]},
+        [f"job {job.id}: {job.status}", *[f"  {p}" for p in paths]],
+        as_json,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1039,17 +1037,16 @@ def ardour_inspect(
         info = ArdourSession(path).inspect()
     except Exception as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json(info)
-    else:
-        typer.echo(f"session: {info.get('name')}  bpm: {info.get('bpm')}  sample_rate: {info.get('sample_rate')}")
-        for tr in info.get("tracks", []):
-            typer.echo(
-                f"  track {tr.get('name')}  kind={tr.get('kind')} muted={tr.get('muted')} "
-                f"regions={tr.get('regions', tr.get('region_count'))}"
-            )
-        for mk in info.get("markers", []):
-            typer.echo(f"  marker {mk}")
+    human = [
+        f"session: {info.get('name')}  bpm: {info.get('bpm')}  sample_rate: {info.get('sample_rate')}"
+    ]
+    for tr in info.get("tracks", []):
+        human.append(
+            f"  track {tr.get('name')}  kind={tr.get('kind')} muted={tr.get('muted')} "
+            f"regions={tr.get('regions', tr.get('region_count'))}"
+        )
+    human.extend(f"  marker {mk}" for mk in info.get("markers", []))
+    _emit(info, human, as_json)
 
 
 @ardour_app.command("copy")
@@ -1066,24 +1063,21 @@ def ardour_copy(
         new_session = ArdourSession(new_file)
     except Exception as exc:
         _fail(f"session copy failed: {exc}")
-    if as_json:
-        _print_json(
-            {
-                "source": str(Path(src).resolve()),
-                "destination": str(new_file.parent),
-                "session_file": str(new_file),
-                "name": new_session.name,
-                "bpm": new_session.bpm,
-                "sample_rate": new_session.sample_rate,
-                "summary": new_session.inspect()["summary"],
-            }
-        )
-        return
     summary = new_session.inspect()["summary"]
-    typer.echo(
+    _emit(
+        {
+            "source": str(Path(src).resolve()),
+            "destination": str(new_file.parent),
+            "session_file": str(new_file),
+            "name": new_session.name,
+            "bpm": new_session.bpm,
+            "sample_rate": new_session.sample_rate,
+            "summary": summary,
+        },
         f"Created {new_file} ({new_session.name}, {new_session.bpm:g} BPM, "
         f"{summary['track_count']} tracks, {summary['region_count']} regions); "
-        f"audio and peaks shared with {Path(src).resolve()}"
+        f"audio and peaks shared with {Path(src).resolve()}",
+        as_json,
     )
 
 
@@ -1100,6 +1094,7 @@ def ardour_render(
     ),
     stamp: str | None = typer.Option(None, "--stamp", help="Override the timestamp postfix (testing/repro)."),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the render command without running."),
+    as_json: bool = typer.Option(False, "--json"),
 ) -> None:
     """Render an Ardour session headlessly with ardour9-export."""
     from ..daw.ardour import ArdourSession, render_session, timestamped_path
@@ -1112,9 +1107,13 @@ def ardour_render(
         _fail(str(exc))
     if dry_run:
         plan = " ".join(str(part) for part in result) if isinstance(result, (list, tuple)) else str(result)
-        typer.echo(f"Would run: {plan}")
+        _emit(
+            {"dry_run": True, "out": str(target), "command": plan},
+            f"Would run: {plan}",
+            as_json,
+        )
     else:
-        typer.echo(f"Wrote {result}")
+        _emit({"out": str(result)}, f"Wrote {result}", as_json)
 
 
 # ---------------------------------------------------------------------------
@@ -1127,11 +1126,11 @@ def skills_list(as_json: bool = typer.Option(False, "--json")) -> None:
         skills = list_skills()
     except ValueError as exc:
         _fail(str(exc))
-    if as_json:
-        _print_json([s.to_dict() for s in skills])
-        return
-    for skill in skills:
-        typer.echo(f"{skill.name}: {skill.description}")
+    _emit(
+        [s.to_dict() for s in skills],
+        [f"{skill.name}: {skill.description}" for skill in skills],
+        as_json,
+    )
 
 
 @skills_app.command("show")

@@ -158,7 +158,7 @@ def test_copy_session_failure_cleans_up_destination(tmp_path: Path) -> None:
     assert not dst.exists()
 
 
-def test_cli_ardour_copy_and_json(tmp_path: Path) -> None:
+def test_cli_ardour_copy_and_json(tmp_path: Path, monkeypatch) -> None:
     runner = CliRunner()
     src = make_session(tmp_path)
     dst = tmp_path / "v5"
@@ -179,5 +179,10 @@ def test_cli_ardour_copy_and_json(tmp_path: Path) -> None:
 
     text_dst = tmp_path / "v6"
     result = runner.invoke(app, ["daw", "ardour", "copy", str(src), str(text_dst)])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["name"] == "v6"
+    monkeypatch.setattr("toikhoi_kit.cli._stdout_is_tty", lambda: True)
+    text_dst2 = tmp_path / "v7"
+    result = runner.invoke(app, ["daw", "ardour", "copy", str(src), str(text_dst2)])
     assert result.exit_code == 0, result.output
     assert "Created" in result.stdout and "shared with" in result.stdout

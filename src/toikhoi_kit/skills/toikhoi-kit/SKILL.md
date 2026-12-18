@@ -22,7 +22,8 @@ belong in the music project; reusable audio/DSP/music-theory logic lives in the 
 - Mozart generation spends credits. Always run with `--dry-run` first and keep job ids; jobs
   persist in the provider's `JobStore`.
 - Long renders/batches belong in the project's job scheduler (e.g. pueue), not the SDK.
-- Run `tk <group> --help` for exact arguments. Most commands support `--json`.
+- Run `tk <group> --help` for exact arguments. Piped stdout is JSON automatically (agents);
+  a terminal gets the human view, and `--json` forces JSON anywhere.
 
 ## Install skills into a project
 

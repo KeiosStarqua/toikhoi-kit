@@ -1,5 +1,6 @@
 """CLI smoke tests (in-process, synthetic fixtures, no network)."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -47,12 +48,29 @@ def test_harmony_validate_exit_codes(tmp_path):
     chords.write_text("key: C major\nchords: [C, G, Am, F]\n", encoding="utf-8")
     result = runner.invoke(app, ["harmony", "validate", str(chords)])
     assert result.exit_code == 0
-    assert "OK" in result.stdout
+    assert json.loads(result.stdout)["ok"] is True
 
     bad = tmp_path / "bad.yaml"
     bad.write_text("key: C major\nchords: [C, NotAChord]\n", encoding="utf-8")
     result = runner.invoke(app, ["harmony", "validate", str(bad)])
     assert result.exit_code == 1
+    assert json.loads(result.stdout)["ok"] is False
+
+
+def test_output_mode_follows_herdr_core(tmp_path, monkeypatch):
+    chords = tmp_path / "chords.yaml"
+    chords.write_text("key: C major\nchords: [C, G, Am, F]\n", encoding="utf-8")
+
+    # Piped stdout (agent/script) is JSON even without --json.
+    piped = runner.invoke(app, ["harmony", "validate", str(chords)])
+    assert piped.exit_code == 0 and json.loads(piped.stdout)["ok"] is True
+
+    # A TTY gets the human view; --json forces JSON there too.
+    monkeypatch.setattr("toikhoi_kit.cli._stdout_is_tty", lambda: True)
+    human = runner.invoke(app, ["harmony", "validate", str(chords)])
+    assert human.exit_code == 0 and "OK" in human.stdout
+    forced = runner.invoke(app, ["harmony", "validate", str(chords), "--json"])
+    assert forced.exit_code == 0 and json.loads(forced.stdout)["ok"] is True
 
 
 def test_rhythm_render_and_sample_registry(tmp_path):
@@ -99,16 +117,20 @@ def test_arrange_validate(tmp_path):
     )
     result = runner.invoke(app, ["arrange", "validate", str(song)])
     assert result.exit_code == 0
-    assert "OK" in result.stdout
+    assert json.loads(result.stdout)["ok"] is True
 
 
-def test_qc_waveform_scans_and_exits_nonzero_on_click(tmp_path):
+def test_qc_waveform_scans_and_exits_nonzero_on_click(tmp_path, monkeypatch):
     good = _tone(tmp_path / "good.wav")
     result = runner.invoke(app, ["qc", "waveform", str(good), "--json"])
     assert result.exit_code == 1  # _tone has abrupt boundaries
     assert '"start_boundary_click_risk"' in result.stdout
     faded = tmp_path / "faded.wav"
     AudioBuffer.load(good).edge_fades(20).save(faded)
+    result = runner.invoke(app, ["qc", "waveform", str(faded)])
+    assert result.exit_code == 0
+    assert json.loads(result.stdout)["summary"]["flagged"] == 0
+    monkeypatch.setattr("toikhoi_kit.cli._stdout_is_tty", lambda: True)
     result = runner.invoke(app, ["qc", "waveform", str(faded)])
     assert result.exit_code == 0
     assert "flagged: 0" in result.stdout
