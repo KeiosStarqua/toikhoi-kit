@@ -107,6 +107,9 @@ chord progression, Ardour session name or absolute local path in SDK code or pre
 - Do not add heavy AI deps (`torch`, `demucs`, ...) at import time; keep them optional
   (`[project.optional-dependencies].ai`).
 - Other agents may be editing sibling folders in the same workspace. Touch only files you own.
+- When asked to commit/merge a branch, do it end-to-end automatically without asking: commit
+  pending work, merge into `main`, resolve conflicts, verify, push to `origin/main`, and delete
+  the merged branch.
 - Keep tests fast (<5 s each) with short synthetic audio (0.5–2 s, 8–16 kHz where possible;
   48 kHz for timing-critical tests) so the full GitHub Actions suite stays quick.
 - Do not leave scratch files in the repo.
