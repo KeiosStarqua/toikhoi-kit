@@ -10,6 +10,7 @@ import typer
 
 from ...daw.ardour import (
     ALLOWED_BITS,
+    ArdourProjectRegistry,
     ArdourSession,
     OpenError,
     RenderError,
@@ -38,6 +39,7 @@ track_app = typer.Typer(no_args_is_help=True, help="Ardour track commands (read-
 region_app = typer.Typer(no_args_is_help=True, help="Ardour region commands (read-only).")
 plugin_app = typer.Typer(no_args_is_help=True, help="Ardour plugin commands (read-only).")
 automation_app = typer.Typer(no_args_is_help=True, help="Ardour automation commands.")
+project_app = typer.Typer(no_args_is_help=True, help="Registered Ardour projects.")
 
 daw_app.add_typer(ardour_app, name="ardour")
 ardour_app.add_typer(session_app, name="session")
@@ -45,13 +47,22 @@ ardour_app.add_typer(track_app, name="track")
 ardour_app.add_typer(region_app, name="region")
 ardour_app.add_typer(plugin_app, name="plugin")
 ardour_app.add_typer(automation_app, name="automation")
+ardour_app.add_typer(project_app, name="project")
 
-SESSION_HELP = "Ardour session directory or .ardour file."
+SESSION_HELP = "Ardour session directory, .ardour file, or registered project name."
+
+
+def _resolve_session_path(path: Path) -> Path:
+    if path.exists():
+        return path
+    resolved = ArdourProjectRegistry().resolve(str(path))
+    return resolved if resolved is not None else path
 
 
 def _open_session(path: Path) -> ArdourSession:
-    require_path(path, kind="any", label="Ardour session")
-    return ArdourSession(path)
+    resolved = _resolve_session_path(path)
+    require_path(resolved, kind="any", label="Ardour session")
+    return ArdourSession(resolved)
 
 
 def _session_inspect_lines(info: dict[str, Any]) -> list[str]:
@@ -76,6 +87,7 @@ def daw_session_inspect_impl(path: Path) -> CommandResult:
 
 
 def daw_session_copy_impl(src: Path, dst: Path, *, name: str | None = None) -> CommandResult:
+    src = _resolve_session_path(src)
     require_path(src, kind="any", label="Ardour session")
     try:
         new_file = copy_session(src, dst, name=name)
@@ -170,6 +182,7 @@ def _render_impl(
 ) -> CommandResult:
     if bits not in ALLOWED_BITS:
         raise CLIError(f"bits must be one of {ALLOWED_BITS}", ExitCode.USAGE)
+    path = _resolve_session_path(path)
     require_path(path, kind="any", label="Ardour session")
     target = timestamped_path(out, stamp) if timestamp else out
     try:
@@ -201,8 +214,9 @@ def _render_impl(
 
 
 def daw_ardour_open_impl(path: Path, *, dry_run: bool = False) -> CommandResult:
-    require_path(path, kind="any", label="Ardour session")
-    session = ArdourSession(path)
+    resolved = _resolve_session_path(path)
+    require_path(resolved, kind="any", label="Ardour session")
+    session = ArdourSession(resolved)
     try:
         result = open_session(session, dry_run=dry_run)
     except FileNotFoundError as exc:
@@ -223,10 +237,57 @@ def daw_ardour_open_impl(path: Path, *, dry_run: bool = False) -> CommandResult:
             data={"dry_run": True, "session_file": str(session.file), "command": plan},
             human=f"Would run: {plan}",
         )
+    try:
+        project = ArdourProjectRegistry().record_opened(session)
+    except (OSError, ValueError) as exc:
+        raise CLIError(f"could not update Ardour project registry: {exc}", ExitCode.ERROR) from exc
     return CommandResult(
-        data={"session_file": str(session.file)},
+        data={"session_file": str(session.file), "project": project.name},
         human=f"Opened {session.file}",
     )
+
+
+def daw_ardour_register_impl(
+    path: Path, *, name: str | None = None, force: bool = False
+) -> CommandResult:
+    resolved = _resolve_session_path(path)
+    require_path(resolved, kind="any", label="Ardour session")
+    session = ArdourSession(resolved)
+    registry = ArdourProjectRegistry()
+    try:
+        project = registry.register(session, name=name, overwrite=force)
+    except ValueError as exc:
+        raise CLIError(str(exc), ExitCode.USAGE) from exc
+    except OSError as exc:
+        raise CLIError(f"could not write Ardour project registry: {exc}", ExitCode.ERROR) from exc
+    data = {
+        "name": project.name,
+        "session_file": str(project.session_file),
+        "session_dir": str(project.session_file.parent),
+        "registry": str(registry.path),
+    }
+    return CommandResult(
+        data=data,
+        human=f"Registered {project.name}: {project.session_file}",
+        artifacts=[str(project.session_file)],
+    )
+
+
+def daw_ardour_project_list_impl() -> CommandResult:
+    registry = ArdourProjectRegistry()
+    data = [
+        {
+            "name": project.name,
+            "session_file": str(project.session_file),
+            "session_dir": str(project.session_file.parent),
+            "exists": project.session_file.exists(),
+        }
+        for project in registry.all()
+    ]
+    human = [f"{item['name']}: {item['session_file']}" for item in data] or [
+        "No Ardour projects registered."
+    ]
+    return CommandResult(data=data, human=human)
 
 
 def daw_track_list_impl(path: Path, track: str | None = None) -> CommandResult:
@@ -346,6 +407,42 @@ def daw_ardour_open(
     run_command(
         "daw ardour open",
         lambda: daw_ardour_open_impl(path, dry_run=dry_run),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@ardour_app.command("register")
+def daw_ardour_register(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    name: Annotated[
+        str | None,
+        typer.Option("--name", help="Registry name (defaults to the session name)."),
+    ] = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="Replace a different project with the same name.")
+    ] = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Register an Ardour project so it can be opened by name from any directory."""
+    run_command(
+        "daw ardour register",
+        lambda: daw_ardour_register_impl(path, name=name, force=force),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@project_app.command("list")
+def daw_ardour_project_list(
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """List Ardour projects registered through tk."""
+    run_command(
+        "daw ardour project list",
+        daw_ardour_project_list_impl,
         fmt=fmt,
         as_json=as_json,
     )

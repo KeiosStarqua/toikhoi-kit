@@ -76,7 +76,7 @@ from toikhoi_kit.core import (
 | mixing | `mixing/*` | `gain_stage`, `sidechain_duck`, `apply_automation`, `mix_tracks` |
 | mastering | `mastering/*` | `lufs`, `normalize_loudness`, `limit_peak`, `master`, `analyze_master` |
 | providers | `providers/*` | `MusicProvider` protocol, `MozartProvider`, `ProviderError`, `LocalProvider` |
-| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `track_*`, `region_*`, `plugin_*`, automation helpers |
+| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, automation helpers |
 | pipeline | `pipeline/*` | `Pipeline`, `PipelineStage`, stage cache, `run_pipeline` |
 | skills | `skills/*` | bundled Markdown skills, `list_skills`, `get_skill`, `install_command`, `run_install` |
 | cli | `cli/*`, `cli/commands/*` | Typer `app` exposing standardized `tk <domain>` subcommands, JSON envelope, exit codes and deprecated aliases |
@@ -135,6 +135,11 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 - `cli`: follow the CLI contracts above — new command paths use the JSON envelope and exit-code
   table; legacy aliases preserve old raw payloads/output codes until removed. Do not reintroduce
   domain logic into CLI modules.
+- Ardour project registry: JSON at `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json`
+  (`~/.config/...` fallback), keyed by session XML name unless `--name` overrides; CLI session
+  commands resolve existing paths first, then registered names; successful `tk daw ardour open`
+  auto-registers, `tk daw ardour register` does it explicitly, `tk daw ardour project list`
+  lists entries.
 - Never hardcode song names, vocal paths, BPMs, keys, session names or absolute paths.
 - Do not add heavy AI deps at import time; keep them under the optional `ai` extra.
 - Pipeline stage boundaries intentionally catch broad exceptions to record them in the manifest;

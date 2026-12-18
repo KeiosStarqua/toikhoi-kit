@@ -285,6 +285,7 @@ def test_cli_ardour_open_dry_run_and_launch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runner = CliRunner()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     src = make_session(tmp_path, "v1")
     xml_path = src / "song title.ardour"
     (src / "v1.ardour").rename(xml_path)
@@ -315,8 +316,71 @@ def test_cli_ardour_open_dry_run_and_launch(
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["data"]["session_file"] == str(xml_path.resolve())
     assert launched == [expected]
+    registry = json.loads(
+        (tmp_path / "config" / "toikhoi-kit" / "ardour-projects.json").read_text(encoding="utf-8")
+    )
+    assert registry["projects"] == [{"name": "v1", "session_file": str(xml_path.resolve())}]
 
     monkeypatch.setattr(shutil, "which", lambda name: None)
     result = runner.invoke(app, ["daw", "ardour", "open", str(src), "--dry-run", "--json"])
     assert result.exit_code == 6
     assert "ardour9" in result.output
+
+
+def test_cli_ardour_register_and_open_by_name_from_any_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runner = CliRunner()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    src = make_session(tmp_path, "v1")
+    xml_path = src / "v1.ardour"
+    xml_path.write_text(
+        xml_path.read_text(encoding="utf-8").replace('name="v1"', 'name="kham-pha-v1"'),
+        encoding="utf-8",
+    )
+    renamed = src / "kham-pha-v1.ardour"
+    xml_path.rename(renamed)
+
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    result = runner.invoke(app, ["daw", "ardour", "register", str(src), "--json"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.stdout)["data"]
+    assert data["name"] == "kham-pha-v1"
+    assert data["session_file"] == str(renamed.resolve())
+
+    result = runner.invoke(app, ["daw", "ardour", "project", "list", "--json"])
+    assert result.exit_code == 0, result.output
+    projects = json.loads(result.stdout)["data"]
+    assert projects == [
+        {
+            "name": "kham-pha-v1",
+            "session_file": str(renamed.resolve()),
+            "session_dir": str(src.resolve()),
+            "exists": True,
+        }
+    ]
+
+    result = runner.invoke(app, ["daw", "ardour", "session", "inspect", "kham-pha-v1", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["data"]["name"] == "kham-pha-v1"
+
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/ardour9")
+    expected = ["/usr/bin/ardour9", str(renamed.resolve())]
+    result = runner.invoke(app, ["daw", "ardour", "open", "kham-pha-v1", "--dry-run", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["data"]["command"] == " ".join(expected)
+
+    launched: list[list[str]] = []
+
+    def fake_popen(command: list[str], **kwargs: object) -> object:
+        launched.append(command)
+        return object()
+
+    monkeypatch.setattr("toikhoi_kit.daw.ardour.open.subprocess.Popen", fake_popen)
+    result = runner.invoke(app, ["daw", "ardour", "open", "kham-pha-v1", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["data"]["project"] == "kham-pha-v1"
+    assert launched == [expected]

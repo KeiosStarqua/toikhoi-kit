@@ -39,9 +39,18 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
 
 ## Ardour
 
-- `tk daw ardour open <session-dir|file.ardour> [--dry-run] [--json]` resolves the session's
-  `.ardour` file (including a single differently named file) and launches `ardour9 <file.ardour>`
-  detached; `--dry-run` prints the command without launching.
+- `tk daw ardour open <session-dir|file.ardour|name> [--dry-run] [--json]` resolves an existing
+  path first, otherwise a registered project name; resolves the session's `.ardour` file
+  (including a single differently named file) and launches `ardour9 <file.ardour>` detached;
+  `--dry-run` prints the command without launching. A successful launch auto-registers the
+  project under its session XML name so it can be opened by bare name from any folder.
+- `tk daw ardour register <session-dir|file.ardour> [--name NAME] [--force] [--json]` registers
+  (or with `--force` replaces) a project explicitly; `tk daw ardour project list [--json]`
+  lists registered projects. The registry is JSON at
+  `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json` (default
+  `~/.config/toikhoi-kit/ardour-projects.json`), keyed by name (default: session XML name).
+  Registered names also work with session inspect/check/render/copy and track/region/plugin/
+  automation commands when the path does not exist locally.
 - `tk daw ardour session inspect <session-dir|file.ardour> [--json]` reads session XML only.
 - `tk daw ardour session check <session-dir|file.ardour> [--json]` reports structural issues.
 - `tk daw ardour session copy <src> <dst> [--name NAME] [--json]` creates a new session

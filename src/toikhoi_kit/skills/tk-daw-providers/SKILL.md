@@ -74,7 +74,10 @@ scripts).
 
 ```sh
 tk daw ardour open path/to/session_dir --dry-run          # resolves .ardour, prints ardour9 command
-tk daw ardour open path/to/session_dir                    # launches ardour9 with the .ardour file
+tk daw ardour open path/to/session_dir                    # launches ardour9, auto-registers by session name
+tk daw ardour register v1 --name kham-pha-v1              # explicit registry entry (any folder)
+tk daw ardour open kham-pha-v1                            # resolves registered project from anywhere
+tk daw ardour project list --json                         # list registered Ardour projects
 tk daw ardour session inspect path/to/session_dir --json  # or path/to/name.ardour
 tk daw ardour session check path/to/session_dir
 tk daw ardour session copy v6 v7                         # new session dir; refuses existing dst
@@ -121,8 +124,12 @@ Key facts:
   1920 ticks per quarter.
 - `open_session` resolves the session directory (including a differently named single
   `.ardour` file) or direct `.ardour` path and runs `ardour9 <file.ardour>` detached;
-  `dry_run=True` returns the command list without launching. CLI accepts directory or file:
-  `tk daw ardour open <path> [--dry-run] [--json]` (also `tk daw ardour session open`).
+  `dry_run=True` returns the command list without launching. CLI accepts directory, file or
+  registered project name: `tk daw ardour open <path|name> [--dry-run] [--json]` (also
+  `tk daw ardour session open`). Successful opens auto-register in
+  `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json` keyed by session XML name; explicit
+  `tk daw ardour register <path> [--name NAME] [--force]` and `tk daw ardour project list`
+  manage the registry, and existing paths take precedence over registry names.
 - `render_session` runs `ardour9-export -b <bits> -o <out> <session_dir> <session_name>` with
   bits in (16, 24, 32). `dry_run=True` returns the command list instead of running.
 - `RenderError` includes command/returncode/stdout/stderr; exit 0 does not independently

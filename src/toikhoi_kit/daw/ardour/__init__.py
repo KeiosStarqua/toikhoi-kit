@@ -12,6 +12,7 @@ from .copy import copy_session
 from .open import OpenError, open_command, open_session
 from .plugins import PluginInfo, list_plugins
 from .regions import RegionInfo, list_regions, region_at_time
+from .registry import ArdourProject, ArdourProjectRegistry, registry_path
 from .render import (
     ALLOWED_BITS,
     RenderError,
@@ -25,6 +26,8 @@ from .tracks import TrackInfo, get_track, list_tracks
 
 __all__ = [
     "ALLOWED_BITS",
+    "ArdourProject",
+    "ArdourProjectRegistry",
     "ArdourSession",
     "MarkerInfo",
     "OpenError",
@@ -46,6 +49,7 @@ __all__ = [
     "parse_ardour_time",
     "parse_automation_events",
     "region_at_time",
+    "registry_path",
     "render_command",
     "render_session",
     "timestamp_suffix",
