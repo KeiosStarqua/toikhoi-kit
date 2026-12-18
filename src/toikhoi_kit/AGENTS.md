@@ -221,6 +221,10 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 - Deterministic algorithms accept/use an explicit `seed`; default seeds are fixed.
 - `cli`: follow the CLI contracts above for standardized domains; legacy aliases preserve old raw payloads/output codes until removed. Do not reintroduce domain logic into CLI modules. TK Pack CLI commands (`commands/pack.py`, `catalog.py`, `schema.py`, `sample_assets.py`) use the structured pack envelope and exit codes from `cli/_pack_support.py`; legacy sample registry commands keep raw `_fail` behavior.
 - `packs`: canonical source is `pack.toml`/`pack.yaml` + `collections/*.yaml`; the SQLite catalog in `cache_dir()` is disposable and rebuilt atomically. Never hand-edit `catalog.sqlite`.
+- Ardour live OSC: `daw/ardour/osc.py` is a stdlib-only UDP OSC codec/client (`ArdourOSCClient`,
+  default 127.0.0.1:3819); `tk daw ardour osc play|stop|save|goto-start|gain|mute|solo|pan|action`.
+  It sends only (no feedback listener yet); strip ids are OSC strip identifiers. No new dependency
+  (`python-osc` not used). Tests inject a fake socket; no real UDP in tests.
 - Ardour project registry: JSON at `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json`
   (`~/.config/...` fallback), keyed by session XML name unless `--name` overrides; CLI session
   commands resolve existing paths first, then registered names; successful `tk daw ardour open`

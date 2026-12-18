@@ -1,8 +1,10 @@
 # Ardour live control — roadmap and implementation intent
 
-Status: **proposed, not implemented.** Design notes for live control of a running Ardour session
-from Python / AI agents. The exact Lua bindings, action slots and OSC signatures have not yet
-been verified against the installed Ardour 9.11. Two items to verify first:
+Status: **partially implemented.** Phase 1 send-only OSC is in `daw/ardour/osc.py`
+(`tk daw ardour osc play|stop|save|goto-start|gain|mute|solo|pan|action`) using a stdlib UDP
+codec (no `python-osc` dependency). Still proposed: OSC feedback listener, embedded-Lua IPC
+bridge and events. The exact Lua bindings, action slots and OSC signatures have not yet been
+verified against the installed Ardour 9.11. Two items to verify first:
 
 1. Whether a registered Lua Action can be triggered through OSC (`/access_action`).
 2. The actual Lua API bindings exposed by Ardour 9.11.
