@@ -1,12 +1,14 @@
 # Ardour live control — roadmap and implementation intent
 
-Status: **partially implemented.** Phase 1 send-only OSC is in `daw/ardour/osc.py`
-(`tk daw ardour osc play|stop|save|goto-start|gain|mute|solo|pan|action`) via `python-osc`.
-`tk daw ardour osc enable|disable|status` auto-configures
-the OSC control protocol in Ardour's user config (stop `ardour9` first; `--force` overrides).
-Still proposed: OSC feedback listener, embedded-Lua IPC bridge and events. The exact Lua
-bindings, action slots and OSC signatures have not yet been verified against the installed
-Ardour 9.11. Two items to verify first:
+Status: **OSC implemented; live bridge proposed.** `daw/ardour/osc.py` (`python-osc`) covers the
+Ardour 9.11 OSC surface: transport/editing, all registered `/strip`, `/master`, `/monitor`,
+`/select`, `/cue`, `/set_surface`, plugin/send, marker, zoom/scroll/bank and trigger endpoints,
+plus reply collection on port 8000 (`request`/`receive`/`query_strip_state`). CLI shortcuts:
+`tk daw ardour osc play|stop|save|goto-start|gain|mute|solo|pan|action` and generic
+`osc send ADDRESS [ARGS...]`, `osc trigger NAME [--value V]`, `osc query ADDRESS [ARGS...]`,
+`osc actions`; `osc enable|disable|status` edits the Ardour user config (`active="1" config=""`;
+Ardour 9.11 ignores protocol entries without `config`). Still proposed: embedded-Lua IPC bridge
+and event subscriptions. Two items to verify first:
 
 1. Whether a registered Lua Action can be triggered through OSC (`/access_action`).
 2. The actual Lua API bindings exposed by Ardour 9.11.
@@ -27,7 +29,8 @@ editing session XML on disk, or emulating mouse/keyboard. Preferred split:
   regions, plugins, automation, tempo map, alignment, render, backups/transactions
   (`tk daw ardour ...`).
 - `ardour9-lua` available locally for headless automation.
-- No live OSC transport, no embedded-Lua IPC bridge, no event feedback yet.
+- Live OSC client (all Ardour 9.11 OSC endpoints + query replies) — see `daw/ardour/osc.py`.
+- No embedded-Lua IPC bridge or live event subscription yet.
 
 ## Integration methods
 

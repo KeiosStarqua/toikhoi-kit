@@ -228,8 +228,13 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
   only that tag in place, preserving other settings, formatting and permissions atomically.
   Config is `~/.config/ardour9/config` or `$XDG_CONFIG_HOME/ardour9/config`; enable/disable
   refuse while `ardour9` is running unless `--force` (Ardour rewrites config on exit), and
-  `--dry-run` previews. It sends only (no feedback listener yet); strip ids are OSC strip
-  identifiers. Tests inject a fake client; no real UDP in tests.
+  `--dry-run` previews. The client covers Ardour 9.11's OSC API: transport/editing, triggers
+  (`trigger` / `list_simple_actions`), strip/master/monitor/select controls, plugins, sends,
+  cue/foldback, surface/link config, and query replies via `request`/`receive`/`query_strip_state`
+  on reply port 8000. Generic CLI: `tk daw ardour osc send ADDRESS [ARGS...]`,
+  `osc trigger NAME [--value V]`, `osc query ADDRESS [ARGS...]`, `osc actions`. Strip ids are
+  OSC strip identifiers (tracks first; master/monitor may be excluded from the strip list).
+  Tests inject a fake client/socket; no real UDP in tests.
 - Ardour project registry: JSON at `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json`
   (`~/.config/...` fallback), keyed by session XML name unless `--name` overrides; CLI session
   commands resolve existing paths first, then registered names; successful `tk daw ardour open`

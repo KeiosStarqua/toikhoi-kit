@@ -294,3 +294,175 @@ def test_osc_config_refuses_while_running(tmp_path, monkeypatch) -> None:
     preview = set_osc_config(True, config, dry_run=True)
     assert preview.changed and preview.dry_run and config.read_text() == CONFIG_XML
     assert set_osc_config(True, config, force=True).changed
+
+
+def test_full_osc_api_shapes() -> None:
+    from toikhoi_kit.daw.ardour import list_simple_actions
+
+    fake = FakePythonOscClient()
+    client = ArdourOSCClient(client=fake)
+    assert "transport_play" in list_simple_actions()
+    client.trigger("transport_play")
+    client.trigger("toggle_click", 1)
+    client.set_transport_speed(1.5)
+    client.locate(48000, roll=True)
+    client.loop_location(0, 96000)
+    client.add_marker("Verse")
+    client.add_section("Intro")
+    client.rename_marker("Verse", "Chorus")
+    client.goto_marker("Chorus")
+    client.set_click_level(0.5)
+    client.strip(2, "db_delta", -1.5)
+    client.set_fader(2, 0.8)
+    client.set_pan_width(2, 0.5)
+    client.set_strip_name(2, "Vocal")
+    client.assign_vca(2, "Vocals", True)
+    client.expand_strip(2, True)
+    client.plugin_list(2)
+    client.plugin_parameter(2, 1, 3, 0.25)
+    client.plugin_activate(2, 1)
+    client.plugin_deactivate(2, 1)
+    client.plugin_reset(2, 1)
+    client.plugin_descriptor(2, 1)
+    client.plugin_parameter_print(2, 1, 3)
+    client.set_send_gain(2, 1, -3.0)
+    client.set_send_fader(2, 1, 0.5)
+    client.set_send_enable(2, 1, True)
+    client.sends(2)
+    client.receives(2)
+    client.strip_list()
+    client.strip_list_legacy()
+    client.strip_listen(1, 2)
+    client.strip_ignore(2)
+    client.set_custom_mode(1.0)
+    client.set_master_gain(-6.0)
+    client.set_master_fader(0.5)
+    client.set_master_mute(True)
+    client.set_master_solo(False)
+    client.set_monitor_mute(True)
+    client.set_monitor_dim(False)
+    client.set_monitor_mono(True)
+    client.select_expand(True)
+    client.select_send_gain(1, -3.0)
+    client.select_send_fader(1, 0.5)
+    client.select_send_enable(1, True)
+    client.select_master_send_enable(True)
+    client.select_send_page(1.0)
+    client.select_plug_page(1.0)
+    client.select_plugin(1.0)
+    client.select_plugin_activate(True)
+    client.select_plugin_parameter(3, 0.25)
+    client.select_plugin_parameter(3, 0.25, plugin_id=2)
+    client.select_plugin_parameter_inline(3, 0.25, plugin_id=2)
+    client.select_eq("1", "gain", 1.0)
+    client.select_eq_hpf(freq=80.0)
+    client.select_eq_lpf(enable=1.0)
+    client.select_group("mute", True)
+    client.select_send_gain_at(1, -3.0)
+    client.select_eq_at(1, "freq", 100.0)
+    client.select_add_personal_send("Cue")
+    client.cue_bus(1)
+    client.cue_connect(True)
+    client.cue_connect_output("system:playback_1")
+    client.cue_new_bus("Foldback", "system:playback_1")
+    client.cue_new_send("Vocal")
+    client.cue_next_bus()
+    client.cue_previous_bus()
+    client.cue_send_fader(1, 0.5)
+    client.cue_send_enable(1, 1.0)
+    client.cue_fader(0.5)
+    client.cue_mute(True)
+    client.configure_surface(8, 0xFF, 0, 1, 4, 4, port=9000, linkset=1, linkid=2)
+    client.set_surface_feedback(0x1F)
+    client.set_surface_bank_size(8)
+    client.set_surface_gainmode(1)
+    client.set_surface_strip_types(0xFF)
+    client.set_surface_send_page_size(4)
+    client.set_surface_plugin_page_size(4)
+    client.set_surface_port(9000)
+    client.set_link_bank_size(1, 8)
+    client.set_link(1, 2)
+    client.trigger_cue_row(1)
+    client.trigger_stop_all(1)
+    client.trigger_stop(1, 2)
+    client.trigger_bang(1, 2)
+    client.trigger_unbang(1, 2)
+    client.tbank_step_route(1)
+    client.tbank_step_row(1)
+    client.store_mixer_scene(1)
+    client.recall_mixer_scene(1)
+    client.use_group(True)
+    client.goto_end()
+    client.undo()
+    client.redo()
+    client.scrub(0.5)
+    client.jog(0.25)
+    client.set_jog_mode(1.0)
+    client.jump_bars(2.0)
+    client.jump_seconds(3.0)
+
+    sent = dict(fake.sent)
+    assert sent["/transport_play"] == []
+    assert sent["/toggle_click"] == [1]
+    assert sent["/locate"] == [48000, 1]
+    assert sent["/loop_location"] == [0, 96000]
+    assert sent["/strip/db_delta"] == [2, -1.5]
+    assert sent["/strip/plugin/parameter"] == [2, 1, 3, 0.25]
+    assert sent["/strip/send/gain"] == [2, 1, -3.0]
+    assert sent["/master/gain"] == [-6.0]
+    assert sent["/monitor/dim"] == [0]
+    assert ("/select/plugin/parameter", [3, 0.25]) in fake.sent
+    assert ("/select/plugin/parameter", [2, 3, 0.25]) in fake.sent
+    assert sent["/select/eq_gain/1"] == [1.0]
+    assert sent["/select/group/mute"] == [1]
+    assert sent["/cue/bus"] == [1]
+    assert sent["/set_surface"] == [8, 0xFF, 0, 1, 4, 4, 9000, 1, 2]
+    assert sent["/link/set"] == [1, 2]
+
+    client2 = ArdourOSCClient(client=fake)
+    client2.select_plugin_parameter_inline(3, 0.25, plugin_id=2)
+    assert fake.sent[-1] == ("/select/plugin/parameter/2/3", [0.25])
+    with pytest.raises(ValueError):
+        client2.trigger("not_an_action")
+    with pytest.raises(ValueError):
+        client2.send("missing-slash")
+
+
+class FakeReplySocket:
+    def __init__(self, packets: list[bytes]) -> None:
+        self.packets = list(packets)
+        self.timeouts: list[float] = []
+
+    def settimeout(self, value: float) -> None:
+        self.timeouts.append(value)
+
+    def recvfrom(self, _size: int) -> tuple[bytes, tuple[str, int]]:
+        if not self.packets:
+            raise TimeoutError
+        return self.packets.pop(0), ("127.0.0.1", 3819)
+
+
+def _reply(*args: object) -> bytes:
+    from pythonosc.osc_message_builder import OscMessageBuilder
+
+    builder = OscMessageBuilder(address="#reply")
+    for arg in args:
+        builder.add_arg(arg)
+    return builder.build().dgram
+
+
+def test_query_replies_and_strip_state() -> None:
+    fake = FakePythonOscClient()
+    sock = FakeReplySocket([_reply("/strip/state", "MT", "Drums", 0, 2, 1, 0)])
+    client = ArdourOSCClient(client=fake)
+    state = client.query_strip_state(1, sock=sock)
+    assert fake.sent == [("/strip/state/#current_value", [1])]
+    assert state == {
+        "kind": "MT",
+        "name": "Drums",
+        "inputs": 0,
+        "outputs": 2,
+        "muted": True,
+        "soloed": False,
+    }
+    assert sock.timeouts

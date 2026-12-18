@@ -864,6 +864,63 @@ def daw_osc_status_impl(config: Path | None = None) -> CommandResult:
     return CommandResult(data=_osc_config_data(result), human=human)
 
 
+def _parse_osc_arg(token: str) -> Any:
+    try:
+        return int(token)
+    except ValueError:
+        try:
+            return float(token)
+        except ValueError:
+            return token
+
+
+def daw_osc_send_impl(
+    address: str, args: list[str], host: str = "127.0.0.1", port: int = 3819
+) -> CommandResult:
+    parsed = [_parse_osc_arg(a) for a in args]
+    return _osc_impl(host, port, address, parsed, "send", address, *parsed)
+
+
+def daw_osc_trigger_impl(
+    name: str, value: float | None = None, host: str = "127.0.0.1", port: int = 3819
+) -> CommandResult:
+    client = _ardour().ArdourOSCClient(host, port)
+    try:
+        client.trigger(name, value)
+    finally:
+        client.close()
+    return CommandResult(
+        data={"host": host, "port": port, "action": name, "value": value},
+        human=f"OSC trigger {name}"
+        + (f"={value}" if value is not None else "")
+        + f" -> {host}:{port}",
+    )
+
+
+def daw_osc_query_impl(
+    address: str,
+    args: list[str],
+    timeout: float = 1.0,
+    reply_port: int = 8000,
+    host: str = "127.0.0.1",
+    port: int = 3819,
+) -> CommandResult:
+    parsed = [_parse_osc_arg(a) for a in args]
+    client = _ardour().ArdourOSCClient(host, port, reply_port=reply_port)
+    try:
+        replies = client.request(address, *parsed, timeout=timeout)
+    finally:
+        client.close()
+    data = [{"address": r.address, "args": list(r.args)} for r in replies]
+    human = [f"{r['address']} {r['args']}" for r in data] or ["(no replies)"]
+    return CommandResult(data=data, human=human)
+
+
+def daw_osc_actions_impl() -> CommandResult:
+    names = _ardour().list_simple_actions()
+    return CommandResult(data=names, human=names)
+
+
 # ---------------------------------------------------------------------------
 # Typer commands
 # ---------------------------------------------------------------------------
@@ -1696,3 +1753,70 @@ def daw_osc_status(
         fmt=fmt,
         as_json=as_json,
     )
+
+
+@osc_app.command("send")
+def daw_osc_send(
+    address: Annotated[str, typer.Argument(help="OSC address, e.g. /transport_play.")],
+    args: Annotated[list[str] | None, typer.Argument(help="OSC arguments (int/float/str).")] = None,
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Send an arbitrary Ardour OSC message (all endpoints)."""
+    run_command(
+        "daw ardour osc send",
+        lambda: daw_osc_send_impl(address, args or [], host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("trigger")
+def daw_osc_trigger(
+    name: Annotated[str, typer.Argument(help="Named OSC button action.")],
+    value: Annotated[float | None, typer.Option("--value", help="Optional press/value.")] = None,
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Send a named Ardour OSC button/action from `osc actions`."""
+    run_command(
+        "daw ardour osc trigger",
+        lambda: daw_osc_trigger_impl(name, value, host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("query")
+def daw_osc_query(
+    address: Annotated[str, typer.Argument(help="OSC query address.")],
+    args: Annotated[list[str] | None, typer.Argument(help="OSC arguments (int/float/str).")] = None,
+    timeout: Annotated[float, typer.Option("--timeout", help="Seconds to wait for replies.")] = 1.0,
+    reply_port: Annotated[
+        int, typer.Option("--reply-port", min=1, max=65535, help="Local UDP port for replies.")
+    ] = 8000,
+    host: _OSC_HOST = "127.0.0.1",
+    port: _OSC_PORT = 3819,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Send an OSC query and collect replies on the reply port."""
+    run_command(
+        "daw ardour osc query",
+        lambda: daw_osc_query_impl(address, args or [], timeout, reply_port, host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("actions")
+def daw_osc_actions(
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """List named actions accepted by `osc trigger`."""
+    run_command("daw ardour osc actions", daw_osc_actions_impl, fmt=fmt, as_json=as_json)
