@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -18,6 +19,13 @@ from ..mixing import gain_stage, sidechain_duck
 from ..pipeline import run_pipeline
 from ..rhythm import list_presets, load_preset
 from ..samples import Sample, SampleRegistry
+from ..skills import (
+    get_skill,
+    install_command,
+    list_skills,
+    run_install,
+    skills_text,
+)
 from ..theory import HarmonyEngine
 from ..vocal import VocalAnalyzer
 
@@ -35,6 +43,7 @@ generate_app = typer.Typer(no_args_is_help=True, help="AI or local music generat
 mix_app = typer.Typer(no_args_is_help=True, help="Mixing helpers: gain staging, sidechain ducking.")
 qc_app = typer.Typer(no_args_is_help=True, help="Quality control reports.")
 pipeline_app = typer.Typer(no_args_is_help=True, help="Cached production pipeline.")
+skills_app = typer.Typer(no_args_is_help=True, help="Agent skills bundled with toikhoi-kit.")
 
 app.add_typer(audio_app, name="audio")
 app.add_typer(vocal_app, name="vocal")
@@ -48,6 +57,7 @@ app.add_typer(qc_app, name="qc")
 app.add_typer(pipeline_app, name="pipeline")
 app.add_typer(generate_app, name="generate")
 app.add_typer(daw_app, name="daw")
+app.add_typer(skills_app, name="skills")
 daw_app.add_typer(ardour_app, name="ardour")
 
 
@@ -81,10 +91,26 @@ def _version_callback(value: bool) -> None:
         raise typer.Exit()
 
 
+def _skills_callback(value: bool) -> None:
+    if value:
+        try:
+            typer.echo(skills_text())
+        except ValueError as exc:
+            _fail(str(exc))
+        raise typer.Exit()
+
+
 @app.callback()
 def main(
     version: bool = typer.Option(
         None, "--version", callback=_version_callback, is_eager=True, help="Show SDK version."
+    ),
+    skills: bool = typer.Option(
+        None,
+        "--skills",
+        callback=_skills_callback,
+        is_eager=True,
+        help="Print the bundled agent skills as Markdown and exit.",
     ),
 ) -> None:
     """toikhoi-kit — programmable music production toolkit."""
@@ -1006,6 +1032,72 @@ def ardour_render(
         typer.echo(f"Would run: {plan}")
     else:
         typer.echo(f"Wrote {result}")
+
+
+# ---------------------------------------------------------------------------
+# skills
+# ---------------------------------------------------------------------------
+@skills_app.command("list")
+def skills_list(as_json: bool = typer.Option(False, "--json")) -> None:
+    """List bundled agent skills with their descriptions."""
+    try:
+        skills = list_skills()
+    except ValueError as exc:
+        _fail(str(exc))
+    if as_json:
+        _print_json([s.to_dict() for s in skills])
+        return
+    for skill in skills:
+        typer.echo(f"{skill.name}: {skill.description}")
+
+
+@skills_app.command("show")
+def skills_show(name: str = typer.Argument(..., help="Skill name, e.g. toikhoi-kit.")) -> None:
+    """Print one bundled agent skill."""
+    try:
+        typer.echo(get_skill(name).content)
+    except (KeyError, ValueError) as exc:
+        _fail(str(exc))
+
+
+@skills_app.command("install")
+def skills_install(
+    runtime: str = typer.Option(
+        "auto", "--runtime", help="Skills CLI runner: auto (prefer bunx), bunx, or npx."
+    ),
+    skill: str = typer.Option("*", "--skill", help="Skill name or glob to install (default: all)."),
+    agent: str | None = typer.Option(
+        None, "--agent", help="Target agent for skills CLI (default: skills CLI detection)."
+    ),
+    force: bool = typer.Option(False, "--force", help="Reinstall skills that already exist."),
+    cwd: Path | None = typer.Option(None, "--cwd", help="Project directory (default: current dir)."),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Print the skills CLI command only."),
+    as_json: bool = typer.Option(False, "--json", help="Forward --json to the skills CLI."),
+) -> None:
+    """Install bundled agent skills into the current project via bunx/npx skills."""
+    root = (cwd or Path.cwd()).resolve()
+    if not root.is_dir():
+        _fail(f"project directory does not exist: {root}")
+    try:
+        cmd = install_command(runtime=runtime, skill=skill, agent=agent, force=force, json_output=as_json)
+    except Exception as exc:
+        _fail(str(exc))
+    if dry_run:
+        typer.echo(" ".join(shlex.quote(part) for part in cmd))
+        return
+    try:
+        code = run_install(
+            runtime=runtime,
+            skill=skill,
+            agent=agent,
+            force=force,
+            project_dir=root,
+            json_output=as_json,
+        )
+    except Exception as exc:
+        _fail(str(exc))
+    if code != 0:
+        raise typer.Exit(code)
 
 
 if __name__ == "__main__":

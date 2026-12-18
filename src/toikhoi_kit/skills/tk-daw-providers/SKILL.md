@@ -1,0 +1,105 @@
+---
+name: tk-daw-providers
+description: "Integrate toikhoi-kit (tk CLI / toikhoi_kit SDK) with music generation providers and DAWs: Mozart AI provider with dry-run, retries, job persistence and downloads; deterministic LocalProvider; Ardour session inspection and headless ardour9-export rendering. Use for Mozart generation, provider jobs, Ardour sessions, or rendering."
+---
+
+# DAW and providers with toikhoi-kit
+
+## Music generation providers
+
+Provider protocol: `capabilities()`, `generate(request)`, `get_status(job_id)`, `wait(job_id)`,
+`download(job, out_path, fmt)`. `MusicRequest` fields: `prompt` (required), `instrument`,
+`bpm`, `key`, `bars`, `style`, `duration_seconds` (extra provider fields such as `lyrics`,
+`instrumental`, `title` are passed through when whitelisted).
+
+### Mozart AI
+
+Requires `MOZART_API_KEY` in the environment or a `.env` in the working directory;
+`MOZART_API_BASE_URL` overrides the default base URL. **Credits are charged** — always
+`--dry-run` first.
+
+```sh
+tk generate sample --provider mozart --prompt "warm Rhodes loop" \
+  --instrument rhodes --bpm 134 --key "Db major" --bars 8 --dry-run
+tk generate sample --provider mozart --prompt "warm Rhodes loop" \
+  --instrument rhodes --bpm 134 --key "Db major" --bars 8 --out-dir generated --format wav
+```
+
+```python
+from toikhoi_kit.core import MusicRequest
+from toikhoi_kit.providers import MozartProvider, ProviderError
+
+provider = MozartProvider.from_env()
+request = MusicRequest(prompt="warm Rhodes loop", instrument="rhodes", bpm=134, key="Db major", bars=8)
+estimate = provider.estimate(request)            # check credits/balance; spends nothing
+job = provider.generate(request)                 # POST /songs; persisted in JobStore
+paths = provider.wait_and_download(job, "generated/", fmt="wav", timeout=900)
+```
+
+Behavior and limits:
+
+- Submission retries 429/500/503/network errors with the **same idempotency key**; respect
+  `Retry-After` / `retry_after_seconds` and the deadline.
+- If interrupted, keep the job id and resume (`request` extra `resume_job_id` or
+  `MOZART_JOB_ID`) rather than resubmitting and paying again.
+- `generate(request, dry_run=True)` returns a terminal synthetic job carrying `estimate` and
+  submits nothing.
+- There is no documented GET status endpoint: `get_status` returns the `JobStore` entry or
+  performs one short wait probe. `wait_and_download` raises `ProviderError` with `job_id`
+  preserved on failure/timeout; the failed job remains in the store.
+- `JobStore` writes JSON atomically and strips secret fields; never write API keys into job
+  files or prompts.
+- Request fields are appended to the prompt deterministically (`instrument: ...; style: ...;
+  bpm: ...; key: ...; bars: ...`).
+
+### LocalProvider (offline)
+
+```sh
+tk generate sample --provider local --prompt "test" --bpm 120 --key "C major" \
+  --bars 1 --out-dir generated
+```
+
+Deterministic 48 kHz stereo major-triad sine chord from `bpm`/`bars`/`key`; WAV only; capped
+at 120 s. Use it to test pipelines or CLI flows without network/credits.
+
+## Ardour adapter
+
+The adapter is **read-only inspection plus rendering** — it never edits `.ardour` XML, creates
+sessions, or clones tracks. Session mutations stay in the project's own Lua/XML scripts.
+
+```sh
+tk daw ardour inspect path/to/session_dir --json     # or path/to/name.ardour
+tk daw ardour render path/to/session_dir --out renders/mix.wav --bits 24 --dry-run
+tk daw ardour render path/to/session_dir --out renders/mix.wav --bits 24
+tk qc session path/to/session_dir
+```
+
+```python
+from toikhoi_kit.daw.ardour import ArdourSession, render_session
+
+session = ArdourSession("v6")             # directory with v6.ardour
+info = session.inspect()                  # name, bpm, sample_rate, tracks, markers, summary
+tracks = session.tracks()
+regions = session.regions(track="Drums")
+markers = session.markers()               # user marks + section ranges
+plugins = session.plugins(track="Vocal")
+print(render_session(session, "renders/v6.wav", bits=24))  # runs ardour9-export
+```
+
+Key facts:
+
+- BPM read from `<TempoMap>/<Tempos>/<Tempo@npm|enpm>`; sample rate from `Session@sample-rate`;
+  superclocks are 282,240,000/s (5,880 per sample at 48 kHz); beat-domain `b` times assume
+  1920 ticks per quarter.
+- `render_session` runs `ardour9-export -b <bits> -o <out> <session_dir> <session_name>` with
+  bits in (16, 24, 32). `dry_run=True` returns the command list instead of running.
+- `RenderError` includes command/returncode/stdout/stderr; exit 0 does not independently
+  verify the output file — check the file and QC it (`tk qc audio`).
+- The adapter does not check whether referenced audio files exist; missing source audio still
+  fails or degrades in Ardour, so verify session files separately.
+
+## Rules
+
+- Never print or commit API keys; rely on environment/`.env` from the project.
+- Dry-run Mozart before spending credits; keep every job id and output path.
+- Render to new files, never over an approved bounce; report QC numbers after rendering.

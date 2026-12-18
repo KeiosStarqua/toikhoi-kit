@@ -51,6 +51,13 @@ tk generate sample --provider mozart --prompt "warm Rhodes loop" --bpm 134 --key
 tk generate sample --provider local --prompt "test tone" --out-dir generated
 tk daw ardour inspect v6
 tk daw ardour render v6 --out renders/v6.wav --bits 24 --dry-run
+
+# Agent skills
+tk --skills
+tk skills list
+tk skills show tk-vocal-harmony
+tk skills install                     # delegates to bunx skills, falls back to npx skills
+tk skills install --dry-run --skill 'tk-*'
 ```
 
 All commands support `--help`; most commands accept `--json` and never overwrite their source

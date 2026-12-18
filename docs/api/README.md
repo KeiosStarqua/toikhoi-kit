@@ -30,7 +30,17 @@ from toikhoi_kit.providers import (
 )
 from toikhoi_kit.daw.ardour import ArdourSession, render_session
 from toikhoi_kit.pipeline import Pipeline, Stage, run_pipeline
+from toikhoi_kit.skills import list_skills, get_skill, install_command, run_install
 ```
+
+## Agent skills
+
+`tk --skills` prints the bundled Markdown skills. `tk skills list|show <name>` inspects
+them; `tk skills install` installs them into the current project via `bunx skills add`
+(preferred) or `npx skills add`, copying to `.agents/skills/<name>/SKILL.md` and writing
+`skills-lock.json`. `--skill`, `--agent`, `--force`, `--runtime`, `--cwd`, `--dry-run`, and
+`--json` are supported. From Python, use `toikhoi_kit.skills.install_command()` or
+`run_install()`.
 
 ## Examples
 

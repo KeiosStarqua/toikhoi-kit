@@ -45,6 +45,24 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
 - The adapter never edits `.ardour` XML; session changes belong to project-specific Lua/XML
   workflows.
 
+## Agent skills
+
+```sh
+tk --skills                      # print every bundled skill (Markdown) and exit
+tk skills list [--json]
+tk skills show <name>
+tk skills install                # bunx skills add ... (prefers bunx; falls back to npx)
+tk skills install --dry-run --skill 'tk-*' --agent opencode --force --json
+```
+
+`tk skills install` runs the `skills` CLI in the project directory (`--cwd`, default cwd)
+with `add <bundled-skills-dir> --project --skill <name|glob> -y --copy --no-gitignore`,
+forwarding `--force`, `--agent` and `--json`. It prefers `bunx` and falls back to
+`npx -y skills` when `bunx` is unavailable; `--runtime bunx|npx` forces one. Installed
+skills go to `.agents/skills/<name>/SKILL.md` with `skills-lock.json`, so they can be
+updated/removed with the same skills CLI. The SDK never writes outside the chosen project
+directory.
+
 ## Heavy jobs
 
 Long renders, model runs and bulk generation should run through the caller's job scheduler
