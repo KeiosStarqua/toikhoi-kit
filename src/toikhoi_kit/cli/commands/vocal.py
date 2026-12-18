@@ -11,6 +11,7 @@ from ..context import run_command
 from ..errors import CLIError, ExitCode, require_path
 from ..options import BpmOption, InputFile, JsonFlag, KeyOption, OutputFormat
 from ..output import CommandResult
+from .vocal_lyrics import lyrics_app
 
 vocal_app = typer.Typer(no_args_is_help=True, help="Vocal analysis and region detection.")
 detect_app = typer.Typer(no_args_is_help=True, help="Detect vocal regions and pitch contour.")
@@ -19,6 +20,7 @@ alignment_app = typer.Typer(
 )
 vocal_app.add_typer(detect_app, name="detect")
 vocal_app.add_typer(alignment_app, name="alignment")
+vocal_app.add_typer(lyrics_app, name="lyrics")
 
 RequiredBpm = Annotated[float, typer.Option("--bpm", help="Tempo in BPM.")]
 SubdivisionOption = Annotated[

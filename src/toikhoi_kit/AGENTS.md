@@ -72,6 +72,7 @@ from toikhoi_kit.core import (
 | rhythm | `rhythm/*`, `presets/drums/*` | `DrumPattern`, `load_preset`, `list_presets`, `render_pattern` |
 | synthesis | `synthesis/*` | `adsr`, oscillators, `drum_hit`, `render_drum_pattern` |
 | samples | `samples/*` | `Sample`, `SampleRegistry`, `SlipSoundClient`/`SlipSoundConnection`, `load_connection`, `install_opencode_mcp` |
+| lyrics | `lyrics/*`, `infrastructure/*` | `LyricsArtifact`, `LyricLine`, `LyricWord`, `transcribe_audio`, `normalize_raw`, `validate_artifact`, `build_context`, exporters |
 | arrangement | `arrangement/*` | `Song`, `Section`, `load_song`, `save_song`, `diff_arrangements` |
 | mixing | `mixing/*` | `gain_stage`, `sidechain_duck`, `apply_automation`, `mix_tracks` |
 | mastering | `mastering/*` | `lufs`, `normalize_loudness`, `limit_peak`, `master`, `analyze_master` |
@@ -86,7 +87,7 @@ from toikhoi_kit.core import (
 Layout: `app.py` (root Typer app, version/doctor), `context.py` (error mapping, audio I/O, config
 helpers), `options.py` (shared Annotated options), `output.py` (`CommandResult` envelope/human
 renderer), `errors.py` (`ExitCode`, `CLIError`, path checks), `aliases.py` (hidden deprecated
-commands), and `commands/<domain>.py` per CLI domain (audio, dsp, vocal, harmony, rhythm, midi,
+commands), and `commands/<domain>.py` per CLI domain (audio, dsp, vocal + vocal_lyrics, harmony, rhythm, midi,
 sample, synth, arrangement, mix, master, daw, pipeline, skill, slip-sound). `cli/__init__.py` exposes the
 console entry point `main` (`toikhoi_kit.cli:main`) with a no-Typer `--version` fast path and a
 lazy `app` attribute; `app.py` loads domain and alias command modules on first dispatch.
@@ -134,6 +135,26 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   remote`) into `.opencode/opencode.json` (or existing `.opencode/opencode.jsonc`), and adds
   the file to the project's `.gitignore` in git repos. Tokens rotate per app launch, so
   reinstall after a Slip Sound restart. Tests use `httpx.MockTransport`; no real HTTP.
+
+### Lyrics engine (`lyrics/`, `cli/commands/vocal_lyrics.py`)
+
+- `tk vocal lyrics` exposes the MVP commands `transcribe`, `show`, `words`, `lines`, `context`.
+  Query commands read the SQLite cache/artifact only and never call AudioShake.
+- AudioShake is used through the official `audioshake` SDK, imported lazily inside the provider
+  adapter (`lyrics/providers/audioshake.py`). Keep `audioshake` out of CLI startup imports.
+- `tk vocal lyrics transcribe` defaults to model `alignment` (`transcription` optional), caches by
+  audio SHA-256 + provider/model/language, persists `remote_asset_id` / `remote_task_id`
+  immediately, and resumes an active remote task instead of resubmitting. A submission whose
+  outcome is unknown is stored as `submission_unknown` and never retried automatically (`--force`
+  is the explicit opt-in). Never store API keys in SQLite.
+- Managed artefacts live under `$XDG_DATA_HOME/toikhoi-kit/lyrics/<job_id>/` (or `--output`):
+  `manifest.json`, `provider.raw.json`, `lyrics.json`, `lyrics.txt`, `lyrics.lrc`, `lyrics.srt`.
+  Internal timestamps are integer milliseconds; missing provider timestamps stay `None`, never
+  invented. Schema version is 1 (`lyrics` artifact, `lines`/`words`).
+- `lyrics/analysis.py` derives phrases/gaps/repeated-block sections from stored timestamps; sections
+  are marked `inferred: true`. Do not add fake confidence scores or lyric rewriting.
+- SQLite defaults: `$TOIKHOI_KIT_LYRICS_DB` or `$XDG_DATA_HOME/toikhoi-kit/lyrics.sqlite3`;
+  storage override `$TOIKHOI_KIT_LYRICS_DIR`. Tests inject a fake provider and temp DB.
 
 ### Pipeline caching
 

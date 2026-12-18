@@ -13,6 +13,8 @@ toikhoi-kit
   dsp         filters, dynamics, effects, chains, detection
   analysis    tempo, onsets, key, spectral features, energy
   vocal       VocalAnalyzer / VocalReport
+  lyrics      AudioShake transcription cache, normalized lyrics and arrangement context
+  infrastructure SQLite cache defaults and runtime secret lookup
   theory      HarmonyEngine, chord parsing, bassline and voicings
   midi        Note, MidiClip, SMF read/write
   rhythm      DrumPattern, YAML preset library

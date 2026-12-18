@@ -102,6 +102,21 @@ P1-P4 only: onset detection, grid phase, drift diagnosis and report (no audio co
 - `master`: normalize loudness then peak-limit; one pass, so heavy limiting can leave LUFS
   below target.
 
+## Lyrics (`toikhoi_kit.lyrics`)
+
+- AudioShake `alignment`/`transcription` raw JSON is preserved as `provider.raw.json`; the
+  normalizer accepts common `results.<model>`, `lines`/`segments` and `words`/`tokens` shapes and
+  stores integer milliseconds. Missing provider timestamps remain `None` (reported by validation).
+- Cache key is SHA-256 of audio bytes + provider + model + language + schema version; job
+  reservation uses a SQLite `BEGIN IMMEDIATE` transaction. Active remote tasks are resumed by
+  stored `remote_task_id`; ambiguous submissions become `submission_unknown` and are not retried
+  automatically. Query-time filters do not call the provider.
+- `build_phrases` groups timed words (or lines when no word times exist) on pauses greater than
+  `pause_threshold_ms` (default 300 ms). `find_gaps` reports only between-phrase silence gaps.
+- `infer_sections` is a repeated-contiguous-line-block heuristic over normalized text and marks
+  every result `inferred: true`; it does not decide verse/chorus or claim confidence. Lyric
+  coverage is the union of timed word/line intervals divided by `duration_ms`.
+
 ## Providers and Ardour
 
 - Mozart adapter follows the REST protocol verified in the companion music project:

@@ -27,6 +27,10 @@ from toikhoi_kit.midi import Note, MidiClip, write_midi, read_midi
 from toikhoi_kit.rhythm import DrumPattern, load_preset, list_presets
 from toikhoi_kit.synthesis import adsr, sine, saw, square, noise, synth_note, drum_hit
 from toikhoi_kit.samples import Sample, SampleRegistry
+from toikhoi_kit.lyrics import (
+    LyricsArtifact, LyricsNotFoundError, build_context, hash_audio, normalize_raw,
+    show_lyrics, transcribe_audio, validate_artifact, words_for_audio, lines_for_audio,
+)
 from toikhoi_kit.samples.slip_sound import (
     SlipSoundClient, SlipSoundConnection, install_opencode_mcp,
 )
@@ -85,6 +89,31 @@ with SlipSoundClient.connect() as client:
     client.set_category(hits["results"][0]["path"], "Drum Chops", "Kick")
     client.export_sound(hits["results"][0]["path"], "out/kick.wav", sample_rate=48000)
 ```
+
+## Vocal lyrics
+
+`tk vocal lyrics transcribe <vocal>` sends the vocal to AudioShake (model `alignment` by default,
+or `transcription`), caches the result by audio SHA-256 + provider/model/language in SQLite, and
+writes `manifest.json`, `provider.raw.json`, `lyrics.json`, `lyrics.txt`, `lyrics.lrc` and
+`lyrics.srt` under managed storage (`--output` overrides the directory). Query commands never call
+the API:
+
+```sh
+tk vocal lyrics transcribe vocal.wav --language en --json
+tk vocal lyrics transcribe vocal.wav --no-wait --json   # persist task; rerun to resume
+tk vocal lyrics show vocal.wav [--from 30s --to 60s] [--bars 8:16 --bpm 134]
+tk vocal lyrics words vocal.wav [--from 10s --to 20s]
+tk vocal lyrics lines vocal.wav [--bars 8:16 --bpm 134]
+tk vocal lyrics context vocal.wav --bpm 134 --profile arrangement \
+  --include lines,phrases,gaps,sections,statistics --json
+```
+
+`context` profiles: `text` (lyrics), `arrangement` (lines, phrases, gaps, sections, statistics),
+`alignment` (lines, words), `full` (everything). `--from/--to` accept `ms`, `s`, `m`, `h`; `--bars`
+is a 1-based inclusive bar range and requires `--bpm` (plus optional `--time-signature`, default
+`4/4`). The SQLite DB defaults to `$XDG_DATA_HOME/toikhoi-kit/lyrics.sqlite3` and can be overridden
+with `--db` / `TOIKHOI_KIT_LYRICS_DB`. Set `AUDIOSHAKE_API_KEY` (or run `audioshake login` once)
+before transcribing. API keys are never stored in the DB.
 
 ## Examples
 
