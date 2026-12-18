@@ -820,6 +820,50 @@ def daw_osc_action_impl(action: str, host: str = "127.0.0.1", port: int = 3819) 
     return _osc_impl(host, port, "/access_action", [action], "action", action)
 
 
+def _osc_config_data(result: Any) -> dict[str, Any]:
+    data = asdict(result)
+    data["config"] = str(result.config)
+    return data
+
+
+def _osc_config_impl(
+    enabled: bool, config: Path | None, dry_run: bool, force: bool
+) -> CommandResult:
+    result = _ardour().set_osc_config(enabled, config_path=config, dry_run=dry_run, force=force)
+    state = "enabled" if result.enabled else "disabled"
+    if not result.changed:
+        human = f"OSC already {state} in {result.config}"
+    elif dry_run:
+        human = f"Would set OSC {state} in {result.config}"
+    else:
+        human = f"OSC {state} in {result.config}; restart Ardour to apply"
+    warnings: list[str] = []
+    if result.running and result.changed and not dry_run:
+        warnings.append("Ardour is running; config may be overwritten on exit")
+    return CommandResult(data=_osc_config_data(result), human=human, warnings=warnings)
+
+
+def daw_osc_enable_impl(
+    config: Path | None = None, dry_run: bool = False, force: bool = False
+) -> CommandResult:
+    return _osc_config_impl(True, config, dry_run, force)
+
+
+def daw_osc_disable_impl(
+    config: Path | None = None, dry_run: bool = False, force: bool = False
+) -> CommandResult:
+    return _osc_config_impl(False, config, dry_run, force)
+
+
+def daw_osc_status_impl(config: Path | None = None) -> CommandResult:
+    result = _ardour().osc_config_status(config)
+    state = "enabled" if result.enabled else "disabled"
+    human = f"OSC {state} in {result.config}"
+    if result.running:
+        human += " (ardour9 is running)"
+    return CommandResult(data=_osc_config_data(result), human=human)
+
+
 # ---------------------------------------------------------------------------
 # Typer commands
 # ---------------------------------------------------------------------------
@@ -1591,6 +1635,64 @@ def daw_osc_action(
     run_command(
         "daw ardour osc action",
         lambda: daw_osc_action_impl(name, host, port),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+_OSC_CONFIG = Annotated[
+    Path | None, typer.Option("--config", help="Override Ardour user config path.")
+]
+
+
+@osc_app.command("enable")
+def daw_osc_enable(
+    config: _OSC_CONFIG = None,
+    dry_run: DryRunOption = False,
+    force: Annotated[
+        bool, typer.Option("--force", help="Edit even if ardour9 appears to be running.")
+    ] = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Enable Ardour's OSC control protocol in the user config (Ardour must be stopped)."""
+    run_command(
+        "daw ardour osc enable",
+        lambda: daw_osc_enable_impl(config, dry_run=dry_run, force=force),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("disable")
+def daw_osc_disable(
+    config: _OSC_CONFIG = None,
+    dry_run: DryRunOption = False,
+    force: Annotated[
+        bool, typer.Option("--force", help="Edit even if ardour9 appears to be running.")
+    ] = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Disable Ardour's OSC control protocol in the user config (Ardour must be stopped)."""
+    run_command(
+        "daw ardour osc disable",
+        lambda: daw_osc_disable_impl(config, dry_run=dry_run, force=force),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@osc_app.command("status")
+def daw_osc_status(
+    config: _OSC_CONFIG = None,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Show whether Ardour's OSC control protocol is enabled in the user config."""
+    run_command(
+        "daw ardour osc status",
+        lambda: daw_osc_status_impl(config),
         fmt=fmt,
         as_json=as_json,
     )

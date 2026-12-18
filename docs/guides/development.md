@@ -68,6 +68,11 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
   so editing files in the shared audio directory affects the source session too.
 - `tk daw ardour session render <session> --out mix.wav [--bits 24] [--dry-run]` invokes
   `ardour9-export -b <bits> -o <out> <session-dir> <session-name>`.
+- `tk daw ardour osc enable|disable|status [--config PATH] [--dry-run] [--json]` toggles the
+  `Open Sound Control (OSC)` control protocol in Ardour's user config
+  (`~/.config/ardour9/config` or `$XDG_CONFIG_HOME/ardour9/config`) without touching other
+  settings; stop Ardour first (the commands refuse while `ardour9` runs unless `--force`, since
+  Ardour overwrites its config on exit). Restart Ardour after enabling.
 - `tk daw ardour plugin path add <folder> [--type vst3|vst|lxvst] [--json]` appends a folder
   to `plugin-path-vst3` (default), `plugin-path-vst` or `plugin-path-lxvst` in Ardour's user
   config (`~/.config/ardour9/config` or `$XDG_CONFIG_HOME/ardour9/config`), idempotently;

@@ -28,6 +28,34 @@ def ardour_config_path() -> Path:
     return root / "ardour9" / "config"
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Replace a config file atomically, preserving its existing permissions."""
+    mode = stat.S_IMODE(path.stat().st_mode)
+    tmp_name: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as handle:
+            tmp_name = handle.name
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, path)
+    except Exception:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+        raise
+
+
 @dataclass(frozen=True)
 class PluginPathResult:
     """Outcome of adding a directory to an Ardour plugin scan path."""
@@ -99,30 +127,7 @@ def add_plugin_path(
             if "</Config>" not in text:
                 raise ValueError(f"Ardour config has no Config section: {path}")
             text = text.replace("</Config>", option_line + "  </Config>", 1)
-        mode = stat.S_IMODE(path.stat().st_mode)
-        tmp_name: str | None = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                "w",
-                encoding="utf-8",
-                dir=path.parent,
-                prefix=f".{path.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as handle:
-                tmp_name = handle.name
-                handle.write(text)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.chmod(tmp_name, mode)
-            os.replace(tmp_name, path)
-        except Exception:
-            if tmp_name is not None:
-                try:
-                    os.unlink(tmp_name)
-                except OSError:
-                    pass
-            raise
+        _atomic_write_text(path, text)
     return PluginPathResult(
         config=path, option=option, path=str(target), paths=tuple(entries), added=added
     )

@@ -2,9 +2,11 @@
 
 Status: **partially implemented.** Phase 1 send-only OSC is in `daw/ardour/osc.py`
 (`tk daw ardour osc play|stop|save|goto-start|gain|mute|solo|pan|action`) using a stdlib UDP
-codec (no `python-osc` dependency). Still proposed: OSC feedback listener, embedded-Lua IPC
-bridge and events. The exact Lua bindings, action slots and OSC signatures have not yet been
-verified against the installed Ardour 9.11. Two items to verify first:
+codec (no `python-osc` dependency). `tk daw ardour osc enable|disable|status` auto-configures
+the OSC control protocol in Ardour's user config (stop `ardour9` first; `--force` overrides).
+Still proposed: OSC feedback listener, embedded-Lua IPC bridge and events. The exact Lua
+bindings, action slots and OSC signatures have not yet been verified against the installed
+Ardour 9.11. Two items to verify first:
 
 1. Whether a registered Lua Action can be triggered through OSC (`/access_action`).
 2. The actual Lua API bindings exposed by Ardour 9.11.

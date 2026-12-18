@@ -2440,6 +2440,15 @@ wheels = [
 ]
 
 [[package]]
+name = "python-osc"
+version = "1.10.3"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/77/ec/48d2e2d052d5ed186512e6e0ab831fd7ea504f2c724914bbedcdfcdb1630/python_osc-1.10.3.tar.gz", hash = "sha256:ef3333952b6b496d0458511edbdb6966a5e3b2ed1d8b6f2373e6005ea76f08cd", size = 39923, upload-time = "2026-11-15T08:25:43.988Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/45/7e/640f2399ce249eb144fd160d8d36e3fc5debbfa5939f29f5d742e4111974/python_osc-1.10.3-py3-none-any.whl", hash = "sha256:1777a12c3a794f78f42ea072bb77fff7c774b29d6edf7ee95860582c958339df", size = 50605, upload-time = "2026-11-15T08:25:42.696Z" },
+]
+
+[[package]]
 name = "pyyaml"
 version = "6.0.5"
 source = { registry = "https://pypi.org/simple" }
@@ -2874,6 +2883,7 @@ dependencies = [
     { name = "pretty-midi" },
     { name = "pydantic" },
     { name = "pyloudnorm" },
+    { name = "python-osc" },
     { name = "pyyaml" },
     { name = "rich" },
     { name = "scipy" },
@@ -2911,6 +2921,7 @@ requires-dist = [
     { name = "pretty-midi", specifier = ">=0.2.10" },
     { name = "pydantic", specifier = ">=2" },
     { name = "pyloudnorm", specifier = ">=0.1" },
+    { name = "python-osc", specifier = ">=1.10.3" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "rich", specifier = ">=13" },
     { name = "scipy", specifier = ">=1.11" },

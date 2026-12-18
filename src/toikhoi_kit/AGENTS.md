@@ -79,7 +79,7 @@ from toikhoi_kit.core import (
 | mastering | `mastering/*` | `lufs`, `normalize_loudness`, `limit_peak`, `master`, `analyze_master` |
 | providers | `providers/*` | `MusicProvider` protocol, `MozartProvider`, `ProviderError`, `LocalProvider` |
 | audioshake | `audioshake/*` | `run_sources`, `list_models`, `list_tasks`, `collect_sources`, `output_dirs`, `resolve_credentials`, `AudioShakeServiceError`; CLI `tk audioshake run|models|tasks list|auth` |
-| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, `add_plugin_path`/`ardour_config_path`, automation helpers; `read_tempo_map`, `generate_session_grid`, `resolve_track_regions`, `render_track_analysis_buffer`, `analyze_track_alignment`, `inspect_grid`, `apply_track_alignment`, `check_track_alignment`, `run_track_alignment`, `create_session_backup`, `stage_alignment_operations`, `commit_alignment_transaction`, `restore_alignment_backup`; `ArdourOSCClient`, `encode_osc_message`, `decode_osc_message` |
+| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, `add_plugin_path`/`ardour_config_path`, automation helpers; `read_tempo_map`, `generate_session_grid`, `resolve_track_regions`, `render_track_analysis_buffer`, `analyze_track_alignment`, `inspect_grid`, `apply_track_alignment`, `check_track_alignment`, `run_track_alignment`, `create_session_backup`, `stage_alignment_operations`, `commit_alignment_transaction`, `restore_alignment_backup`; `ArdourOSCClient`, `encode_osc_message`, `decode_osc_message`, `OscConfigResult`, `osc_config_status`, `set_osc_config`, `ardour_is_running` |
 | pipeline | `pipeline/*` | `Pipeline`, `PipelineStage`, stage cache, `run_pipeline` |
 | skills | `skills/*` | bundled Markdown skills, `list_skills`, `get_skill`, `install_command`, `run_install` |
 | cli | `cli/*`, `cli/commands/*` | Typer `app` exposing standardized `tk <domain>` subcommands, JSON envelope, exit codes and deprecated aliases |
@@ -223,8 +223,13 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 - `packs`: canonical source is `pack.toml`/`pack.yaml` + `collections/*.yaml`; the SQLite catalog in `cache_dir()` is disposable and rebuilt atomically. Never hand-edit `catalog.sqlite`.
 - Ardour live OSC: `daw/ardour/osc.py` is a stdlib-only UDP OSC codec/client (`ArdourOSCClient`,
   default 127.0.0.1:3819); `tk daw ardour osc play|stop|save|goto-start|gain|mute|solo|pan|action`.
-  It sends only (no feedback listener yet); strip ids are OSC strip identifiers. No new dependency
-  (`python-osc` not used). Tests inject a fake socket; no real UDP in tests.
+  `tk daw ardour osc enable|disable|status` toggles `<Protocol name="Open Sound Control (OSC)"
+  active="0|1"/>` in Ardour's user config (`~/.config/ardour9/config` or
+  `$XDG_CONFIG_HOME/ardour9/config`) atomically, preserving permissions and other settings;
+  enable/disable refuse while `ardour9` is running unless `--force` (Ardour rewrites config on
+  exit), and `--dry-run` previews. It sends only (no feedback listener yet); strip ids are OSC
+  strip identifiers. No new dependency (`python-osc` not used). Tests inject a fake socket; no
+  real UDP in tests.
 - Ardour project registry: JSON at `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json`
   (`~/.config/...` fallback), keyed by session XML name unless `--name` overrides; CLI session
   commands resolve existing paths first, then registered names; successful `tk daw ardour open`
