@@ -50,6 +50,21 @@ _LAZY_COMMANDS: dict[str, _LazyCommand] = {
         "sample_app",
         "Sample library registry, analysis, chopping and AI generation.",
     ),
+    "pack": _LazyCommand(
+        ".commands.pack",
+        "pack_app",
+        "TK Pack manifests, registry and builds.",
+    ),
+    "catalog": _LazyCommand(
+        ".commands.catalog",
+        "catalog_app",
+        "Compiled SQLite pack catalog.",
+    ),
+    "schema": _LazyCommand(
+        ".commands.schema",
+        "schema_app",
+        "TK Pack v1 JSON schemas.",
+    ),
     "slip-sound": _LazyCommand(
         ".commands.slip_sound",
         "slip_sound_app",

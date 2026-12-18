@@ -1,5 +1,7 @@
 """`tk sample` commands: registry, analysis, chopping and AI generation."""
 
+# ruff: noqa: B008, BLE001
+
 from __future__ import annotations
 
 import json
@@ -8,6 +10,11 @@ from typing import Annotated, Any
 
 import typer
 
+from .._pack_support import (
+    _emit,
+    _fail_structured,
+    _raise_for_exception,
+)
 from ..context import run_command
 from ..errors import CLIError, ExitCode, require_path
 from ..options import (
@@ -178,7 +185,7 @@ def sample_check_impl(
         else:
             try:
                 issues = Sample.ingest(path).validate()
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 issues = [f"load failed: {exc}"]
         if issues:
             bad += 1
@@ -374,17 +381,74 @@ def sample_add(
 
 @sample_app.command("list")
 def sample_list(
-    registry: Annotated[Path, typer.Option("--registry")] = DEFAULT_REGISTRY,
+    registry: Annotated[
+        Path | None, typer.Option("--registry", help="Legacy JSON sample registry to list.")
+    ] = None,
+    instrument: str | None = typer.Option(None, "--instrument"),
+    category: str | None = typer.Option(None, "--category"),
+    kind: str | None = typer.Option(None, "--kind"),
+    collection: list[str] | None = typer.Option(None, "--collection", "--collection-id"),
+    pack_id: list[str] | None = typer.Option(None, "--pack-id"),
+    tag: list[str] | None = typer.Option(None, "--tag"),
+    bpm: float | None = typer.Option(None, "--bpm"),
+    bpm_tolerance: float = typer.Option(0.0, "--bpm-tolerance"),
+    key: str | None = typer.Option(None, "--key"),
+    verified: bool | None = typer.Option(None, "--verified/--no-verified"),
+    available: bool | None = typer.Option(None, "--available/--no-available"),
+    limit: int = typer.Option(20, "--limit"),
+    offset: int = typer.Option(0, "--offset"),
     fmt: OutputFormat = None,
     as_json: JsonFlag = False,
 ) -> None:
-    """List registered samples."""
-    run_command(
-        "sample list",
-        lambda: sample_list_impl(registry),
-        fmt=fmt,
-        as_json=as_json,
+    """List registered samples or catalog assets (bounded search without text ranking)."""
+    if registry is not None:
+        run_command(
+            "sample list",
+            lambda: sample_list_impl(registry),
+            fmt=fmt,
+            as_json=as_json,
+        )
+        return
+    if limit < 1:
+        _fail_structured("usage_error", "--limit must be >= 1", as_json=as_json)
+    if offset < 0:
+        _fail_structured("usage_error", "--offset must be >= 0", as_json=as_json)
+    if bpm is not None and bpm <= 0:
+        _fail_structured("usage_error", "--bpm must be > 0", as_json=as_json)
+    if bpm_tolerance < 0:
+        _fail_structured("usage_error", "--bpm-tolerance must be non-negative", as_json=as_json)
+    try:
+        from ...packs import Catalog, PackRegistry, SearchQuery
+
+        query = SearchQuery(
+            pack_ids=pack_id or [],
+            collection_ids=collection or [],
+            kind=kind,
+            instrument=instrument,
+            category=category,
+            bpm=bpm,
+            bpm_tolerance=bpm_tolerance,
+            key=key,
+            tags=tag or [],
+            verified=verified,
+            available=available,
+            limit=limit,
+            offset=offset,
+        )
+        result = Catalog(registry=PackRegistry()).search(query)
+    except Exception as exc:
+        _raise_for_exception(exc, as_json=as_json)
+    data = result.model_dump(mode="json")
+    human = (
+        ["No samples matched."]
+        if not data["results"]
+        else [
+            f"{hit['uid']}  kind={hit.get('kind')} instrument={hit.get('instrument')} "
+            f"[{'available' if hit.get('available') else 'missing'}] {hit.get('path')}"
+            for hit in data["results"]
+        ]
     )
+    _emit(data, human, as_json)
 
 
 @sample_app.command("inspect")
@@ -405,46 +469,178 @@ def sample_inspect(
 
 @sample_app.command("analyze")
 def sample_analyze(
-    path: InputFile,
-    fmt: OutputFormat = None,
-    as_json: JsonFlag = False,
+    target: str = typer.Argument(..., help="Audio file or catalog asset UID."),
+    as_json: bool = typer.Option(False, "--json"),
 ) -> None:
-    """Analyze a sample: bpm, key, transients and heuristic instrument class."""
-    run_command(
-        "sample analyze",
-        lambda: sample_analyze_impl(path),
-        fmt=fmt,
-        as_json=as_json,
-    )
+    """Analyze a sample file or catalog asset UID: bpm, key, transients, instrument."""
+    from ...samples import Sample
+
+    path: Path
+    if ":" in target and not Path(target).exists():
+        try:
+            from ...packs import AssetResolver, Catalog, PackRegistry
+
+            resolver = AssetResolver(Catalog(registry=PackRegistry()))
+            path = resolver.path(target)
+        except Exception as exc:
+            _raise_for_exception(exc, as_json=as_json)
+    else:
+        path = Path(target)
+        if not path.is_file():
+            _fail_structured("not_found", f"path does not exist: {target}", as_json=as_json)
+    try:
+        analysis = Sample.ingest(path).analyze()
+    except Exception as exc:
+        _fail_structured("error", str(exc), as_json=as_json)
+    _emit(analysis, [f"{key}: {value}" for key, value in analysis.items()], as_json)
 
 
 @sample_app.command("search")
 def sample_search(
-    registry: Annotated[Path, typer.Option("--registry")] = DEFAULT_REGISTRY,
-    instrument: Annotated[str | None, typer.Option("--instrument")] = None,
-    style: Annotated[str | None, typer.Option("--style")] = None,
-    tag: Annotated[list[str] | None, typer.Option("--tag")] = None,
-    text: Annotated[str | None, typer.Option("--text")] = None,
-    bpm: BpmOption = None,
-    key: KeyOption = None,
-    fmt: OutputFormat = None,
-    as_json: JsonFlag = False,
+    query_text: str | None = typer.Argument(None, help="Plain-text query (optional)."),
+    registry: Path | None = typer.Option(
+        None, "--registry", help="Legacy JSON sample registry to search."
+    ),
+    pack: Path | None = typer.Option(None, "--pack", help="Search one pack directory directly."),
+    instrument: str | None = typer.Option(None, "--instrument"),
+    style: str | None = typer.Option(None, "--style"),
+    tag: list[str] | None = typer.Option(None, "--tag", help="Repeatable tag."),
+    text: str | None = typer.Option(None, "--text"),
+    bpm: float | None = typer.Option(None, "--bpm"),
+    bpm_tolerance: float = typer.Option(0.0, "--bpm-tolerance"),
+    key: str | None = typer.Option(None, "--key"),
+    kind: str | None = typer.Option(None, "--kind"),
+    chord: str | None = typer.Option(None, "--chord"),
+    verified: bool | None = typer.Option(None, "--verified/--no-verified"),
+    qc_passed: bool | None = typer.Option(None, "--qc-passed/--no-qc-passed"),
+    loopable: bool | None = typer.Option(None, "--loopable/--no-loopable"),
+    available: bool | None = typer.Option(None, "--available/--no-available"),
+    category: str | None = typer.Option(None, "--category"),
+    collection: list[str] | None = typer.Option(
+        None, "--collection", "--collection-id", help="Collection id (repeatable)."
+    ),
+    pack_id: list[str] | None = typer.Option(None, "--pack-id", help="Pack id (repeatable)."),
+    limit: int = typer.Option(20, "--limit"),
+    offset: int = typer.Option(0, "--offset"),
+    fuzzy: bool = typer.Option(
+        False, "--fuzzy", help="Accepted for compatibility; bounded fuzzy matching."
+    ),
+    as_json: bool = typer.Option(False, "--json"),
 ) -> None:
-    """Search the sample registry by metadata."""
-    run_command(
-        "sample search",
-        lambda: sample_search_impl(
-            registry=registry,
+    """Search the compiled pack catalog (or a legacy registry / single pack)."""
+    del fuzzy  # accepted compatibility flag; core search is deterministic
+    if registry is not None and pack is not None:
+        _fail_structured(
+            "usage_error", "pass either --registry or --pack, not both", as_json=as_json
+        )
+    if limit < 1:
+        _fail_structured("usage_error", "--limit must be >= 1", as_json=as_json)
+    if offset < 0:
+        _fail_structured("usage_error", "--offset must be >= 0", as_json=as_json)
+    if bpm is not None and bpm <= 0:
+        _fail_structured("usage_error", "--bpm must be > 0", as_json=as_json)
+    if bpm_tolerance < 0:
+        _fail_structured("usage_error", "--bpm-tolerance must be non-negative", as_json=as_json)
+    search_text = " ".join(part for part in (query_text, text) if part) or None
+    if registry is not None:
+        from ...samples import SampleRegistry
+
+        try:
+            reg = SampleRegistry(registry)
+            results = reg.search(
+                instrument=instrument,
+                style=style,
+                tags=tag or None,
+                bpm=bpm,
+                key=key,
+                text=search_text,
+                bpm_tolerance=bpm_tolerance if bpm_tolerance > 0 else 0.5,
+            )
+        except Exception as exc:
+            _fail_structured("error", str(exc), as_json=as_json)
+        page = results[offset : offset + limit]
+        human = (
+            ["No samples matched."]
+            if not page
+            else [
+                f"{m.id}  instrument={m.instrument} style={m.style} bpm={m.bpm} "
+                f"tags={m.tags} path={m.path}"
+                for m in page
+            ]
+        )
+        _emit([m.model_dump() for m in page], human, as_json)
+        return
+
+    try:
+        import tempfile
+
+        from ...packs import Catalog, PackRegistry, SearchQuery
+
+        query = SearchQuery(
+            text=search_text,
+            pack_ids=pack_id or [],
+            collection_ids=collection or [],
+            kind=kind,
             instrument=instrument,
-            style=style,
-            tags=tag,
-            text=text,
+            category=category,
             bpm=bpm,
+            bpm_tolerance=bpm_tolerance,
             key=key,
-        ),
-        fmt=fmt,
-        as_json=as_json,
-    )
+            chord=chord,
+            tags=tag or [],
+            verified=verified,
+            qc_passed=qc_passed,
+            loopable=loopable,
+            available=available,
+            limit=limit,
+            offset=offset,
+        )
+        if pack is not None:
+            with tempfile.TemporaryDirectory(prefix="tk-pack-search-") as tmp:
+                tmp_root = Path(tmp)
+                tmp_registry = PackRegistry(tmp_root / "config")
+                tmp_registry.add(str(pack))
+                catalog = Catalog(tmp_root / "cache", registry=tmp_registry)
+                result = catalog.search(query)
+        else:
+            catalog = Catalog(registry=PackRegistry())
+            if style:
+                # Catalog has no style filter column; filter the bounded result set.
+                widened = query.model_copy(update={"limit": max(limit + offset, 1000), "offset": 0})
+                result = catalog.search(widened)
+                needle = style.lower()
+                filtered = [
+                    hit
+                    for hit in result.results
+                    if needle in str(hit.metadata.get("style") or "").lower()
+                ]
+                total = len(filtered)
+                result = result.model_copy(
+                    update={
+                        "total": total,
+                        "limit": limit,
+                        "offset": offset,
+                        "results": filtered[offset : offset + limit],
+                    }
+                )
+            else:
+                result = catalog.search(query)
+    except Exception as exc:
+        _raise_for_exception(exc, as_json=as_json)
+
+    data = result.model_dump(mode="json")
+    if not data["results"]:
+        human = ["No samples matched."]
+    else:
+        human = []
+        for hit in data["results"]:
+            status = "available" if hit.get("available") else "missing"
+            human.append(
+                f"{hit['uid']}  kind={hit.get('kind')} instrument={hit.get('instrument')} "
+                f"bpm={hit.get('bpm')} key={hit.get('key')} tags={hit.get('tags')} "
+                f"[{status}] {hit.get('path')}"
+            )
+    _emit(data, human, as_json)
 
 
 @sample_app.command("check")
@@ -594,3 +790,7 @@ def sample_validate(
         as_json=as_json,
         legacy=True,
     )
+
+
+# Catalog-backed sample commands (info/source/path/fetch/export/verify/play/qc/recommend).
+from . import sample_assets as _sample_assets  # noqa: F401
