@@ -20,4 +20,9 @@ typecheck:
 cli *args:
     uv run tk {{args}}
 
-.PHONY: default sync test lint fmt typecheck cli
+# Install the `tk` command into uv's tool bin dir (~/.local/bin), editable from this repo.
+install:
+    uv tool install --force --editable .
+
+uninstall:
+    uv tool uninstall toikhoi-kit
