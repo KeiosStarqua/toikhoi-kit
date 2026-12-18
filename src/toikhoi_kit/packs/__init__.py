@@ -1,0 +1,98 @@
+"""TK Pack System v1.0: manifests, validation, registry, compiler and catalog."""
+
+from .catalog import AssetResolver, Catalog
+from .compiler import CompileResult, PackCompiler
+from .db import COMPILER_VERSION, DB_SCHEMA_VERSION
+from .diagnostics import (
+    PackConflictError,
+    PackDiagnostic,
+    PackNotFoundError,
+    PackValidationError,
+    StaleCatalogError,
+)
+from .loader import (
+    LoadedAsset,
+    LoadedCollection,
+    LoadedPack,
+    PackValidator,
+    SourceFileState,
+    ValidationResult,
+    discover_manifest,
+    load_pack,
+    pack_fingerprint,
+    scan_source_files,
+)
+from .models import (
+    Asset,
+    AssetKind,
+    AssetsConfig,
+    AudioInfo,
+    BuildConfig,
+    CollectionFile,
+    CollectionMeta,
+    CollectionsConfig,
+    Compatibility,
+    LoopInfo,
+    MusicInfo,
+    PackManifest,
+    PackMeta,
+    ProvenanceInfo,
+    QualityInfo,
+    RightsInfo,
+)
+from .paths import cache_dir, config_dir, share_dir
+from .registry import FreshnessMode, PackRegistry, RegisteredPack
+from .search import SearchHit, SearchQuery, SearchResult
+from .sources import redact_url, resolve_source, source_cache_dir
+
+__all__ = [
+    "COMPILER_VERSION",
+    "DB_SCHEMA_VERSION",
+    "Asset",
+    "AssetKind",
+    "AssetResolver",
+    "AssetsConfig",
+    "AudioInfo",
+    "BuildConfig",
+    "Catalog",
+    "CollectionFile",
+    "CollectionMeta",
+    "CollectionsConfig",
+    "Compatibility",
+    "CompileResult",
+    "FreshnessMode",
+    "LoadedAsset",
+    "LoadedCollection",
+    "LoadedPack",
+    "LoopInfo",
+    "MusicInfo",
+    "PackCompiler",
+    "PackConflictError",
+    "PackDiagnostic",
+    "PackManifest",
+    "PackMeta",
+    "PackNotFoundError",
+    "PackRegistry",
+    "PackValidationError",
+    "PackValidator",
+    "ProvenanceInfo",
+    "QualityInfo",
+    "RegisteredPack",
+    "RightsInfo",
+    "SearchHit",
+    "SearchQuery",
+    "SearchResult",
+    "SourceFileState",
+    "StaleCatalogError",
+    "ValidationResult",
+    "cache_dir",
+    "config_dir",
+    "discover_manifest",
+    "load_pack",
+    "pack_fingerprint",
+    "redact_url",
+    "resolve_source",
+    "scan_source_files",
+    "share_dir",
+    "source_cache_dir",
+]
