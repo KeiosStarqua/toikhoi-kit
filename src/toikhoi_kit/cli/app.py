@@ -40,6 +40,11 @@ _LAZY_COMMANDS: dict[str, _LazyCommand] = {
         "DSP effects, chains, filters, dynamics and spectral rendering.",
     ),
     "vocal": _LazyCommand(".commands.vocal", "vocal_app", "Vocal analysis and region detection."),
+    "audioshake": _LazyCommand(
+        ".commands.audioshake",
+        "audioshake_app",
+        "AudioShake models on files, folders or URLs; models, tasks and auth.",
+    ),
     "harmony": _LazyCommand(
         ".commands.harmony", "harmony_app", "Harmony, chords, progressions and basslines."
     ),
