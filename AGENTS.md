@@ -100,6 +100,7 @@ chord progression, Ardour session name or absolute local path in SDK code or pre
 - Run tests with `uv run pytest tests/test_<area>*.py`. Keep tests fast (<5 s each) with short
   synthetic audio (0.5–2 s, 8–16 kHz where possible; 48 kHz for timing-critical tests).
 - Do not leave scratch files in the repo.
+- This repo does not use loop engineering / LOOP.mdc / issue-tracker progress reporting.
 
 Core runtime dependencies: numpy, scipy, soundfile, soxr, librosa, pyloudnorm, pedalboard,
 music21, pretty_midi, mido, typer, rich, pydantic, pyyaml, httpx. Dev: pytest, hypothesis, ruff,
@@ -136,21 +137,6 @@ Design every UI against the [Apple Human Interface Guidelines](https://developer
 #### UI icons
 
 Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) for every icon in the UI. Pick the official package for the stack (React: `@phosphor-icons/react`, Vue: `@phosphor-icons/vue`, web: `@phosphor-icons/web`, or the matching port). Do not mix in another icon set.
-
-### Live progress reporting
-
-Whenever an agent works on a task, it keeps the task's issue on the repo's issue tracker current **while it runs**, not only when it finishes. The tracker is the one in `.cursor/loop.jsonc` (`issueTracker`: `linear` or `itsaplan`; see `.cursor/rules/LOOP.mdc` for projects, statuses, and the default project).
-
-- **Find the issue first.** Work on an existing issue, or create one in the default project before starting. Keep its status truthful (`In Progress` while working, per `LOOP.mdc`).
-- **Write to the tracker with the tracker's tools.** Linear: `save_comment`. itsaplan: `add_comment` (edit a previous one with `update_comment`). Edit a single running "Agent status" comment in place when the tool supports it; post a new comment for milestones, blockers, and completion so the owner is notified.
-- **Report at these moments:** (1) task started and the plan in one or two lines; (2) each phase change (plan → implement → verify → PR); (3) before every long command; (4) while a long command runs; (5) after every long command; (6) when blocked, failing, or waiting on the owner; (7) done, with PR/commit links and the result.
-- **Long commands** (builds, test suites, installs, deploys, migrations, generation jobs: anything expected to exceed ~30 seconds):
-  - Before: comment the exact command, why, and the expected duration.
-  - Run it with a timeout and non-interactively (`timeout 300 … < /dev/null`), or in the background with output redirected to a log file. Never leave a foreground or watch-mode process hanging.
-  - During: update the status at least every ~5 minutes (or per phase) with elapsed time and the log tail. Never go silent.
-  - After: comment exit code, duration, and the key lines of output. On failure, quote the error and state the next step.
-- **Keep comments short and safe:** state, evidence, next step. Never post secrets, tokens, or full logs; link or summarize instead.
-- If the tracker is unreachable, say so in the chat, keep working, and post the missed updates as soon as it is back.
 
 ## Child DOX Index
 
