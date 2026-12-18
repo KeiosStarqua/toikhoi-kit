@@ -84,8 +84,15 @@ When the user requests a durable behavior change, record it here or in the relev
 The package is `toikhoi_kit`, the CLI is `tk`. Never hardcode a song, vocal file, BPM, key,
 chord progression, Ardour session name or absolute local path in SDK code or presets.
 
-- Run tests with `uv run pytest`; CLI with `uv run tk ...`; lint with `uv run ruff check src tests`
-  and format with `uv run ruff format src tests`.
+- Do not run the full/heavy test suite on the laptop. GitHub Actions CI runs the full suite,
+  lint, typecheck and build on every push/PR; push and verify CI there.
+- Locally run only targeted tests for the area you changed:
+  `uv run pytest tests/test_<area>*.py`; CLI with `uv run tk ...`; lint/format checks with
+  `uv run ruff check src tests` and `uv run ruff format --check src tests` (format with
+  `uv run ruff format src tests`).
+- CI/CD lives in `.github/workflows/`: `ci.yml` runs lint, typecheck, pytest and `uv build` on
+  push/PR; `release.yml` runs verify, build, PyPI trusted publishing (environment `pypi`) and a
+  GitHub Release on `v*` tags.
 - Install or refresh the `tk` CLI (including after CLI changes) with `just install`
   (`uv tool install --force --editable .`); do not use ad-hoc install commands.
 - Do not edit `pyproject.toml` / `uv.lock` unless you are the lead; ask for dependencies.
@@ -100,8 +107,8 @@ chord progression, Ardour session name or absolute local path in SDK code or pre
 - Do not add heavy AI deps (`torch`, `demucs`, ...) at import time; keep them optional
   (`[project.optional-dependencies].ai`).
 - Other agents may be editing sibling folders in the same workspace. Touch only files you own.
-- Run tests with `uv run pytest tests/test_<area>*.py`. Keep tests fast (<5 s each) with short
-  synthetic audio (0.5–2 s, 8–16 kHz where possible; 48 kHz for timing-critical tests).
+- Keep tests fast (<5 s each) with short synthetic audio (0.5–2 s, 8–16 kHz where possible;
+  48 kHz for timing-critical tests) so the full GitHub Actions suite stays quick.
 - Do not leave scratch files in the repo.
 - This repo does not use loop engineering / LOOP.mdc / issue-tracker progress reporting.
 
@@ -143,10 +150,11 @@ Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) 
 
 ## Child DOX Index
 
+- [`.github/AGENTS.md`](.github/AGENTS.md) — GitHub Actions CI/CD workflows and release contracts.
 - [`src/toikhoi_kit/AGENTS.md`](src/toikhoi_kit/AGENTS.md) — SDK package layout, module ownership and public API contracts.
 - [`tests/AGENTS.md`](tests/AGENTS.md) — unit test conventions, synthetic fixtures and verification commands.
 - [`presets/AGENTS.md`](presets/AGENTS.md) — YAML preset library rules and schemas.
 - [`docs/AGENTS.md`](docs/AGENTS.md) — architecture, API, algorithm and development documentation rules.
 - [`examples/AGENTS.md`](examples/AGENTS.md) — runnable usage examples and sample configs.
 
-Root owns `benchmarks/`, `pyproject.toml`, `justfile`, `README.md` and this DOX rail.
+Root owns `benchmarks/`, `pyproject.toml`, `justfile`, `README.md`, `.github/` and this DOX rail.

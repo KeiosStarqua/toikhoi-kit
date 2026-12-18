@@ -135,6 +135,11 @@ uv run ruff format src tests
 uv run tk --help
 ```
 
+CI runs lint/format, typecheck, the full pytest suite and `uv build` in GitHub Actions
+(`.github/workflows/ci.yml`) on every push/PR; don't run the full/heavy suite on the laptop.
+Releases are cut by pushing a `vX.Y.Z` tag: `.github/workflows/release.yml` verifies, builds,
+publishes to PyPI via trusted publishing (environment `pypi`) and creates a GitHub Release.
+
 ## Known limitations
 
 - Ardour integration is inspection, GUI open (`ardour9`), session copy and `ardour9-export` rendering; source

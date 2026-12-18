@@ -26,8 +26,9 @@ Owns all `tests/test_*.py` files. Test files are named after the module area the
 
 ## Verification
 
-- `uv run pytest` (full suite)
-- `uv run pytest tests/test_<area>*.py` (one area)
+- Full suite verification happens in GitHub Actions (`ci.yml` on push/PR); do not run the
+  full/heavy suite on the laptop.
+- Local focused checks for the changed area: `uv run pytest tests/test_<area>*.py`.
 
 ## Child DOX Index
 

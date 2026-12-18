@@ -7,6 +7,12 @@ uv run ruff check src tests
 uv run tk --help
 ```
 
+CI/CD lives in `.github/workflows/`: `ci.yml` runs ruff check/format, mypy, the full pytest
+suite and `uv build` on every push/PR; `release.yml` runs verify, builds sdist/wheel, publishes
+to PyPI via trusted publishing (environment `pypi`) and creates a GitHub Release on `v*` tags.
+Full/heavy tests are verified on GitHub Actions, not the laptop; locally run only targeted test
+files for the area you changed (`uv run pytest tests/test_<area>*.py`).
+
 The SDK is song-agnostic. Keep song names, paths, BPMs, keys and session names in the music
 project that depends on `toikhoi-kit`:
 
