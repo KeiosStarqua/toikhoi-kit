@@ -9,10 +9,14 @@ description: "Analyze vocals and harmony with toikhoi-kit (tk CLI / toikhoi_kit 
 
 ```sh
 tk vocal analyze vocal.wav --bpm 134 --key "Db major" --json
-tk vocal phrases vocal.wav
-tk vocal pitch vocal.wav
-tk vocal intensity vocal.wav
+tk vocal detect phrase vocal.wav
+tk vocal detect pitch vocal.wav
+tk vocal detect intensity vocal.wav
+tk vocal detect breath vocal.wav
+tk vocal detect silence vocal.wav
 ```
+
+Legacy `tk vocal phrases|pitch|intensity` aliases remain during migration.
 
 SDK:
 
@@ -51,6 +55,13 @@ To analyze only a section, load and trim first:
 tk harmony validate chords.yaml --key "Db major" --json
 tk harmony validate --chords "Db, Ab, Bbm, Gb" --key "Db major"
 tk harmony suggest --key "C major" --bars 4
+tk harmony chord inspect Dbmaj7
+tk harmony chord list
+tk harmony transpose --chords "C, G, Am, F" --key "C major" --to-key "Db major"
+tk harmony voicing generate Bbm7 --inversion 1 --octave 4 --json
+tk harmony bassline generate --progression "Db, Ab, Bbm, Gb" \
+  --key "Db major" --bpm 134 --pattern roots -o bass.mid
+tk harmony melody analyze melody.mid --key "Db major" --json
 ```
 
 `chords.yaml` may be a list or `{key: "C major", chords: [...]}`.
@@ -84,7 +95,16 @@ Key facts:
 - `detect_dissonance(melody_notes, chord)` returns conflict dicts; review them musically
   before changing notes.
 
-## MIDI I/O
+## MIDI I/O and CLI
+
+```sh
+tk midi inspect bass.mid --json
+tk midi validate bass.mid
+tk midi create --config notes.yaml -o melody.mid
+```
+
+`notes.yaml` is a mapping `{bpm, name, drum, program, channel, ticks_per_beat, notes:
+[{start, duration, pitch, velocity}]}` with beat-based start/duration.
 
 ```python
 write_midi("bass.mid", bass, bpm=134, program=33, ticks_per_beat=960)

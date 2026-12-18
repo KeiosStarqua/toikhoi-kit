@@ -1,9 +1,12 @@
 # Public API reference
 
-Run `tk --help` or `tk <group> --help` for the CLI. All audio functions take/return
-`toikhoi_kit.core.AudioBuffer` (float32, shape `(channels, frames)`) and are non-destructive.
-CLI output is JSON when stdout is piped (agents/scripts) or `--json` is passed, and a short
-human view when stdout is a terminal. `tk skills show` and `--skills` always print raw Markdown.
+Run `tk --help` or `tk <domain> [resource] <action> --help` for the CLI. All audio functions
+take/return `toikhoi_kit.core.AudioBuffer` (float32, shape `(channels, frames)`) and are
+non-destructive. CLI JSON output is emitted when stdout is piped (agents/scripts) or
+`--format json`/`--json` is passed, and a short human view when stdout is a terminal or
+`--format text` is passed. JSON envelopes are
+`{schema_version, command, status, data, warnings, artifacts}` (errors on stderr with
+`error`). `tk skill show` and `--skills` always print raw Markdown.
 
 ```python
 from toikhoi_kit.core import AudioBuffer, TempoMap, mix_buffers
@@ -37,12 +40,12 @@ from toikhoi_kit.skills import list_skills, get_skill, install_command, run_inst
 
 ## Agent skills
 
-`tk --skills` prints the bundled Markdown skills. `tk skills list|show <name>` inspects
-them; `tk skills install` installs them into the current project via `bunx skills add`
+`tk --skills` prints the bundled Markdown skills. `tk skill list|show <name>` inspects
+them; `tk skill install` installs them into the current project via `bunx skills add`
 (preferred) or `npx skills add`, copying to `.agents/skills/<name>/SKILL.md` and writing
 `skills-lock.json`. `--skill`, `--agent`, `--force`, `--runtime`, `--cwd`, `--dry-run`, and
 `--json` are supported. From Python, use `toikhoi_kit.skills.install_command()` or
-`run_install()`.
+`run_install()`. Deprecated `tk skills ...` aliases remain during migration.
 
 ## Examples
 
@@ -99,6 +102,7 @@ paths = provider.wait_and_download(job, "generated/", fmt="wav")
 session = ArdourSession("v6")
 print(session.inspect())
 copy_session("v6", "v7")                       # new XML + new UUID; audio/peaks symlinked
+copy_session("v6", "v7", name="my-song-v7")    # optional project name, folder stays v7
 render_session("v7", "renders/v7.wav", bits=24)
 
 # Pipeline

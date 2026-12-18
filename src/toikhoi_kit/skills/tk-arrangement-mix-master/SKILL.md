@@ -28,11 +28,17 @@ sections:
 ```
 
 ```sh
-tk arrange validate arrangement.yaml
-tk arrange inspect arrangement.yaml --json
-tk arrange build arrangement.yaml --out out/arrangement.ir.json
-tk arrange diff old.yaml new.yaml
+tk arrangement validate arrangement.yaml
+tk arrangement inspect arrangement.yaml --json
+tk arrangement build arrangement.yaml -o out/arrangement.ir.json
+tk arrangement diff old.yaml new.yaml
+tk arrangement section list arrangement.yaml
+tk arrangement section inspect arrangement.yaml chorus
+tk arrangement track list arrangement.yaml
+tk arrangement init -o arrangement.yaml --bpm 120 --key "C major"
 ```
+
+Legacy `tk arrange ...` paths are deprecated aliases kept for migration.
 
 ```python
 from toikhoi_kit.arrangement import Song, load_song, save_song, diff_arrangements
@@ -48,15 +54,21 @@ song.automation_for("keys")  # automation points with absolute time in seconds
 save_song(song, "arrangement.yaml")
 ```
 
-`arrange validate` exits 1 on issues (empty/no sections, bad bars, automation referencing a
-track not present in that section, duplicate names). `Song` imports no DAW code; the IR is
+`tk arrangement validate` exits 4 on issues (empty/no sections, bad bars, automation
+referencing a track not present in that section, duplicate names); the deprecated
+`tk arrange validate` alias keeps the old exit 1. `Song` imports no DAW code; the IR is
 what a DAW adapter (e.g. Ardour) consumes.
 
 ## Mixing
 
 ```sh
 tk mix gain-stage kick.wav bass.wav keys.wav --target-rms-db -18 --json
-tk mix sidechain kick.wav bass.wav --out bass_ducked.wav --depth-db -6
+tk mix analyze kick.wav bass.wav keys.wav
+tk mix balance kick.wav bass.wav keys.wav --output-dir out/balanced
+tk mix render kick.wav bass.wav -o out/mix.wav
+tk mix sidechain bass.wav --trigger kick.wav --depth-db -6 -o bass_ducked.wav
+tk mix automation validate --config automation.yaml
+tk mix automation apply bass.wav --config automation.yaml -o bass.auto.wav
 ```
 
 ```python
@@ -84,9 +96,16 @@ mix = mix_tracks({"kick": kick, "bass": bass_auto}, gains_db=gains)
 ## Mastering and QC
 
 ```sh
-tk qc audio mix.wav --json
-tk qc arrangement arrangement.yaml
+tk master analyze mix.wav --json
+tk master check mix.wav --true-peak-db -1
+tk master normalize mix.wav --target-lufs -14 --true-peak-db -1 -o master.wav
+tk master limit mix.wav --ceiling-db -1 -o limited.wav
+tk master render mix.wav --target-lufs -14 --ceiling-db -1 -o master.wav
+tk arrangement validate arrangement.yaml
+tk audio check mix.wav
 ```
+
+Legacy `tk qc audio|waveform|arrangement|session` aliases remain during migration.
 
 ```python
 from toikhoi_kit.mastering import analyze_master, master, normalize_loudness, limit_peak
@@ -103,7 +122,8 @@ Caveats (state these in reports):
 - `limit_peak` is broadband peak attenuation, not a lookahead limiter.
 - `master` is one normalize-then-limit pass; heavy limiting can land below the LUFS target.
   Re-measure after mastering and never overwrite the approved bounce.
-- `tk qc audio` exits 1 if sample peak clips; report metrics, don't claim subjective quality.
+- `tk master analyze` reports metrics; `tk master check` exits 4 when clipping or true peak
+  exceeds the ceiling; report measured values, don't claim subjective quality.
 
 ## Cached pipeline
 
@@ -123,6 +143,8 @@ arrangement: arrangement.yaml
 ```
 
 ```sh
+tk pipeline validate pipeline.yaml
+tk pipeline plan pipeline.yaml
 tk pipeline run pipeline.yaml --workdir out
 tk pipeline run pipeline.yaml --workdir out --only rhythm.render --force --json
 ```

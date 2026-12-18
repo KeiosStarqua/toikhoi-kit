@@ -39,34 +39,55 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
 
 ## Ardour
 
-- `tk daw ardour inspect <session-dir|file.ardour> [--json]` reads session XML only.
-- `tk daw ardour copy <src> <dst> [--json]` creates a new session directory (e.g. `v6` ->
-  `v7`): rewrites the new XML name, UUID and `audio-search-path`; symlinks interchange audio
-  and `peaks` to the source; copies MIDI files and `instant.xml`/`rus.xml`; refuses existing
-  destination and cleans up on validation failure. Audio is shared, so editing files in the
-  shared audio directory affects the source session too.
-- `tk daw ardour render <session> --out mix.wav [--bits 24] [--dry-run]` invokes
+- `tk daw ardour session inspect <session-dir|file.ardour> [--json]` reads session XML only.
+- `tk daw ardour session check <session-dir|file.ardour> [--json]` reports structural issues.
+- `tk daw ardour session copy <src> <dst> [--name NAME] [--json]` creates a new session
+  directory (e.g. `v6` -> `v7`): rewrites the new XML name, UUID and `audio-search-path`;
+  symlinks interchange audio and `peaks` to the source; copies MIDI files and
+  `instant.xml`/`rus.xml`; refuses existing destination and cleans up on validation failure.
+  `--name` overrides the session/project name (defaults to the destination folder name), so
+  folder `v7` can hold `my-song-v7.ardour` and `interchange/my-song-v7/`. Audio is shared,
+  so editing files in the shared audio directory affects the source session too.
+- `tk daw ardour session render <session> --out mix.wav [--bits 24] [--dry-run]` invokes
   `ardour9-export -b <bits> -o <out> <session-dir> <session-name>`.
+- `tk daw ardour track|region|plugin|automation list|inspect ...` exposes read-only session
+  inspection helpers.
 - The adapter never edits the source session XML; session copy writes only the new `.ardour`
   file. Other session changes belong to project-specific Lua/XML workflows.
+- Legacy direct aliases `tk daw ardour inspect|copy|render` and `tk qc session` remain during
+  migration.
 
 ## Agent skills
 
 ```sh
 tk --skills                      # print every bundled skill (Markdown) and exit
-tk skills list [--json]
-tk skills show <name>
-tk skills install                # bunx skills add ... (prefers bunx; falls back to npx)
-tk skills install --dry-run --skill 'tk-*' --agent opencode --force --json
+tk skill list [--json]
+tk skill show <name>
+tk skill install                 # bunx skills add ... (prefers bunx; falls back to npx)
+tk skill install --dry-run --skill 'tk-*' --agent opencode --force --json
 ```
 
-`tk skills install` runs the `skills` CLI in the project directory (`--cwd`, default cwd)
+`tk skill install` runs the `skills` CLI in the project directory (`--cwd`, default cwd)
 with `add <bundled-skills-dir> --project --skill <name|glob> -y --copy --no-gitignore`,
 forwarding `--force`, `--agent` and `--json`. It prefers `bunx` and falls back to
 `npx -y skills` when `bunx` is unavailable; `--runtime bunx|npx` forces one. Installed
 skills go to `.agents/skills/<name>/SKILL.md` with `skills-lock.json`, so they can be
 updated/removed with the same skills CLI. The SDK never writes outside the chosen project
-directory.
+directory. Legacy `tk skills ...` aliases remain during migration.
+
+## CLI output and exit codes
+
+- Output defaults to a short human view on a TTY and a JSON envelope when stdout is piped;
+  `--format json|text` and `--json` override it.
+- Envelope keys: `schema_version` (`"1.0"`), `command`, `status` (`ok`/`failed`), `data`,
+  `warnings`, `artifacts`. Errors are written to stderr as JSON with an `error` object in
+  JSON mode.
+- Exit codes: `0` ok, `1` execution error, `2` bad arguments, `3` resource not found,
+  `4` validation/quality check failed, `5` provider failed, `6` external dependency missing.
+- Deprecated alias commands keep their old argument/output/exit-code behavior during
+  migration (`arrange`, `qc`, `skills`, `generate sample`, `daw ardour inspect|copy|render`,
+  `rhythm list|generate`, `sample ingest|validate`, `vocal phrases|pitch|intensity`,
+  `dsp spectrogram`).
 
 ## Heavy jobs
 

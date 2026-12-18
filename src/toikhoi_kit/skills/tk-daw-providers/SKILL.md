@@ -19,10 +19,10 @@ Requires `MOZART_API_KEY` in the environment or a `.env` in the working director
 `--dry-run` first.
 
 ```sh
-tk generate sample --provider mozart --prompt "warm Rhodes loop" \
+tk sample generate --provider mozart --prompt "warm Rhodes loop" \
   --instrument rhodes --bpm 134 --key "Db major" --bars 8 --dry-run
-tk generate sample --provider mozart --prompt "warm Rhodes loop" \
-  --instrument rhodes --bpm 134 --key "Db major" --bars 8 --out-dir generated --format wav
+tk sample generate --provider mozart --prompt "warm Rhodes loop" \
+  --instrument rhodes --bpm 134 --key "Db major" --bars 8 --out-dir generated --audio-format wav
 ```
 
 ```python
@@ -57,9 +57,11 @@ Behavior and limits:
 ### LocalProvider (offline)
 
 ```sh
-tk generate sample --provider local --prompt "test" --bpm 120 --key "C major" \
+tk sample generate --provider local --prompt "test" --bpm 120 --key "C major" \
   --bars 1 --out-dir generated
 ```
+
+Legacy `tk generate sample` alias remains during migration.
 
 Deterministic 48 kHz stereo major-triad sine chord from `bpm`/`bars`/`key`; WAV only; capped
 at 120 s. Use it to test pipelines or CLI flows without network/credits.
@@ -71,17 +73,28 @@ never edits the source session XML (track/region edits stay in the project's own
 scripts).
 
 ```sh
-tk daw ardour inspect path/to/session_dir --json     # or path/to/name.ardour
-tk daw ardour copy v6 v7                             # new session dir; refuses existing dst
-tk daw ardour render path/to/session_dir --out renders/mix.wav --bits 24 --dry-run
-tk daw ardour render path/to/session_dir --out renders/mix.wav --bits 24
-tk qc session path/to/session_dir
+tk daw ardour session inspect path/to/session_dir --json  # or path/to/name.ardour
+tk daw ardour session check path/to/session_dir
+tk daw ardour session copy v6 v7                         # new session dir; refuses existing dst
+tk daw ardour session copy v6 v7 --name my-song-v7       # project name differs from folder
+tk daw ardour session render path/to/session_dir --out renders/mix.wav --bits 24 --dry-run
+tk daw ardour session render path/to/session_dir --out renders/mix.wav --bits 24
+tk daw ardour track list path/to/session_dir
+tk daw ardour track inspect path/to/session_dir Drums
+tk daw ardour region list path/to/session_dir --track Drums
+tk daw ardour region inspect path/to/session_dir loop_a
+tk daw ardour plugin list path/to/session_dir --track Drums
+tk daw ardour automation list path/to/session_dir --track Drums --parameter gain
 ```
 
-`copy` creates a new session directory from the source XML: new session name, fresh UUID and
-rewritten `audio-search-path`; interchange `audiofiles` and `peaks` are relative symlinks into
-the source session (so audio edits affect both), MIDI files are copied, and validation fails
-cleanly if any referenced source is unresolved. Source sessions are never modified.
+Legacy direct aliases `tk daw ardour inspect|copy|render` and `tk qc session` remain during
+migration.
+
+`copy` creates a new session directory from the source XML: new session name (from `--name` or
+the destination folder name), fresh UUID and rewritten `audio-search-path`; interchange
+`audiofiles` and `peaks` are relative symlinks into the source session (so audio edits affect
+both), MIDI files are copied, and validation fails cleanly if any referenced source is
+unresolved. Source sessions are never modified.
 
 ```python
 from toikhoi_kit.daw.ardour import ArdourSession, copy_session, render_session
@@ -93,6 +106,7 @@ regions = session.regions(track="Drums")
 markers = session.markers()  # user marks + section ranges
 plugins = session.plugins(track="Vocal")
 new_xml = copy_session("v6", "v7")  # returns v7/v7.ardour
+new_xml = copy_session("v6", "v7", name="my-song-v7")  # returns v7/my-song-v7.ardour
 print(render_session("v7", "renders/v7.wav", bits=24))  # runs ardour9-export
 ```
 
@@ -104,7 +118,7 @@ Key facts:
 - `render_session` runs `ardour9-export -b <bits> -o <out> <session_dir> <session_name>` with
   bits in (16, 24, 32). `dry_run=True` returns the command list instead of running.
 - `RenderError` includes command/returncode/stdout/stderr; exit 0 does not independently
-  verify the output file — check the file and QC it (`tk qc audio`).
+  verify the output file — check the file and QC it (`tk master check` / `tk audio check`).
 - The adapter does not check whether referenced audio files exist; missing source audio still
   fails or degrades in Ardour, so verify session files separately.
 

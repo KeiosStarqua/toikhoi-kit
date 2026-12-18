@@ -20,50 +20,72 @@ from toikhoi_kit.providers import MozartProvider
 
 ```sh
 tk --version
-tk audio inspect vocal.wav --json
-tk audio normalize vocal.wav --out vocal_norm.wav --target-db -1
+tk doctor
+tk audio inspect vocal.wav --format json
+tk audio check vocal.wav
+tk audio analyze vocal.wav
+tk audio trim vocal.wav --start-sec 0.5 --end-sec 2.0 -o trimmed.wav
 tk vocal analyze vocal.wav --bpm 134 --key "Db major"
-tk vocal phrases|pitch|intensity vocal.wav
+tk vocal detect phrase vocal.wav
+tk vocal detect pitch vocal.wav
+tk vocal detect intensity vocal.wav
 tk harmony validate chords.yaml
 tk harmony suggest --key "C major" --bars 4
-tk rhythm list
-tk rhythm render --style bedroom-pop --out drums.wav --bpm 134
-tk rhythm generate --style bedroom-pop --out drums.mid --bpm 134
-tk sample ingest loop.wav --registry library/samples/registry.json --style bedroom-pop
+tk harmony chord inspect Dbmaj7
+tk harmony bassline generate --progression "Db, Ab, Bbm, Gb" --key "Db major" --bpm 134 -o bass.mid
+tk rhythm preset list
+tk rhythm preset inspect bedroom_pop
+tk rhythm render bedroom_pop --out drums.wav --bpm 134
+tk rhythm export-midi bedroom_pop --out drums.mid --bpm 134
+tk midi inspect drums.mid
+tk sample add loop.wav --registry library/samples/registry.json --style bedroom_pop
 tk sample analyze loop.wav
-tk sample chop loop.wav --mode bars --bars 1 --bpm 134 --out-dir samples/chops
+tk sample chop loop.wav --mode bars --bars 1 --bpm 134 --output-dir samples/chops
 tk sample search --registry library/samples/registry.json --instrument drums
-tk sample validate --all --registry library/samples/registry.json
-tk dsp compress vocal.wav --out vocal_comp.wav
-tk dsp filter vocal.wav --out vocal_filt.wav --highpass 80 --lowpass 6000
-tk dsp spectrogram vocal.wav --out vocal_spec.png
-tk arrange inspect arrangement.yaml
-tk arrange validate arrangement.yaml
-tk arrange diff old.yaml new.yaml
-tk arrange build arrangement.yaml --out arrangement.ir.json
+tk sample check --all --registry library/samples/registry.json
+tk sample generate --provider local --prompt "test tone" --output-dir generated
+tk synth tone --waveform sine --frequency-hz 55 --duration-sec 2 -o sub-bass.wav
+tk dsp compress vocal.wav -o vocal_comp.wav
+tk dsp filter vocal.wav -o vocal_filt.wav --highpass-hz 80 --lowpass-hz 6000
+tk dsp chain apply vocal.wav --config vocal-chain.yaml -o vocal_processed.wav
+tk audio spectrogram vocal.wav -o vocal_spec.png
+tk arrangement inspect arrangement.yaml
+tk arrangement validate arrangement.yaml
+tk arrangement diff old.yaml new.yaml
+tk arrangement build arrangement.yaml -o arrangement.ir.json
 tk mix gain-stage kick.wav bass.wav
-tk mix sidechain kick.wav bass.wav --out bass_ducked.wav --depth-db -6
-tk qc audio mix.wav
-tk qc arrangement arrangement.yaml
-tk qc session v6
+tk mix render kick.wav bass.wav -o mix.wav
+tk mix sidechain bass.wav --trigger kick.wav -o bass_ducked.wav --depth-db -6
+tk master analyze mix.wav
+tk master check mix.wav
+tk master render mix.wav --target-lufs -14 --ceiling-db -1 -o master.wav
+tk pipeline validate pipeline.yaml
+tk pipeline plan pipeline.yaml
 tk pipeline run pipeline.yaml --workdir out
-tk generate sample --provider mozart --prompt "warm Rhodes loop" --bpm 134 --key "Db major" --dry-run
-tk generate sample --provider local --prompt "test tone" --out-dir generated
-tk daw ardour inspect v6
-tk daw ardour copy v6 v7
-tk daw ardour render v6 --out renders/v6.wav --bits 24 --dry-run
+tk sample generate --provider mozart --prompt "warm Rhodes loop" --bpm 134 --key "Db major" --dry-run
+tk daw ardour session inspect v6
+tk daw ardour session check v6
+tk daw ardour session copy v6 v7 --name my-song-v7  # optional session name
+tk daw ardour session render v6 --out renders/v6.wav --bits 24 --dry-run
+tk daw ardour track list v6
 
 # Agent skills
 tk --skills
-tk skills list
-tk skills show tk-vocal-harmony
-tk skills install                     # delegates to bunx skills, falls back to npx skills
-tk skills install --dry-run --skill 'tk-*'
+tk skill list
+tk skill show tk-vocal-harmony
+tk skill install                     # delegates to bunx skills, falls back to npx skills
+tk skill install --dry-run --skill 'tk-*'
 ```
 
 All commands support `--help`. Output follows herdr-core: a terminal (TTY) gets the short human
-view, piped stdout (scripts/agents) gets JSON automatically, and `--json` forces JSON even in a
-terminal. Commands never overwrite their source audio in place.
+view, piped stdout (scripts/agents) gets the JSON envelope automatically, and `--format json`
+(or `--json`) forces JSON anywhere; `--format text` forces human text. The envelope is
+`{schema_version, command, status, data, warnings, artifacts}`. Exit codes: `0` ok, `1`
+execution error, `2` bad arguments, `3` resource not found, `4` validation/quality check failed,
+`5` provider failed, `6` external dependency missing. Old command names (`arrange`, `qc`,
+`skills`, `generate sample`, `daw ardour inspect|copy|render`, `rhythm list|generate`,
+`sample ingest|validate`, `vocal phrases|pitch|intensity`, `dsp spectrogram`) remain as
+deprecated aliases during migration. Commands never overwrite their source audio in place.
 
 ## Modules
 

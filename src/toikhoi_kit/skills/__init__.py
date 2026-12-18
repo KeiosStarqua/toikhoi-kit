@@ -1,8 +1,9 @@
 """Bundled agent skills and installation via the `skills` CLI.
 
 Skills are Markdown files under ``toikhoi_kit/skills/<name>/SKILL.md`` with YAML
-frontmatter (``name``, ``description``). `tk --skills` prints them; installing into
-a project delegates to ``bunx skills add`` (preferred) or ``npx skills add``.
+frontmatter (``name``, ``description``). `tk --skills` and `tk skill show` print them;
+installing into a project delegates to ``bunx skills add`` (preferred) or
+``npx skills add``. The deprecated `skills` command aliases remain during migration.
 """
 
 from __future__ import annotations
@@ -85,7 +86,7 @@ def skills_text() -> str:
     lines = [
         "# toikhoi-kit agent skills",
         "",
-        "Install into a project with `tk skills install` (uses `bunx skills add`, "
+        "Install into a project with `tk skill install` (uses `bunx skills add`, "
         + "falling back to `npx skills add`).",
         "",
     ]

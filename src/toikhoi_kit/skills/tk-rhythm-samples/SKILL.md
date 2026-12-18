@@ -8,11 +8,14 @@ description: "Build drum patterns, render deterministic drums, and manage sample
 ## Drum patterns
 
 ```sh
-tk rhythm list
-tk rhythm render --style bedroom_pop --out drums.wav --bpm 134 --bars 2 --seed 42
-tk rhythm generate --style bedroom_pop --out drums.mid --bpm 134 --bars 2 --seed 42
-tk rhythm audition --style half_time --bpm 134 --bars 2 --out out/audition.wav
+tk rhythm preset list
+tk rhythm preset inspect bedroom_pop
+tk rhythm render bedroom_pop --out drums.wav --bpm 134 --bars 2 --seed 42
+tk rhythm export-midi bedroom_pop --out drums.mid --bpm 134 --bars 2 --seed 42
+tk rhythm audition half_time --bpm 134 --bars 2 --out out/audition.wav
 ```
+
+Legacy `tk rhythm list` / `tk rhythm generate` aliases remain during migration.
 
 Preset names use underscores: `ambient_pop`, `bedroom_pop`, `half_time`, `lofi`,
 `minimal_rnb`, `pop_ballad`. No hardcoded song values live in presets; pass `--bpm`/`--bars`.
@@ -48,11 +51,17 @@ Gotchas:
 ## Sample ingest and analysis
 
 ```sh
-tk sample ingest loop.wav --registry library/samples/registry.json --style bedroom_pop --tag warm
+tk sample add loop.wav --registry library/samples/registry.json --style bedroom_pop --tag warm
+tk sample list --registry library/samples/registry.json
+tk sample inspect <id> --registry library/samples/registry.json
 tk sample analyze loop.wav --json
 tk sample search --registry library/samples/registry.json --instrument drums --style bedroom_pop
-tk sample validate --all --registry library/samples/registry.json
+tk sample check loop.wav
+tk sample check --all --registry library/samples/registry.json
+tk sample generate --provider local --prompt "warm keys" --bpm 134 --key "Db major" --bars 2 -o samples/keys.wav
 ```
+
+Legacy `tk sample ingest` / `tk sample validate` aliases remain during migration.
 
 SDK:
 
@@ -77,10 +86,10 @@ Analysis limitations: instrument class is a lightweight heuristic (`drums`/`bass
 
 ```sh
 # Fixed bar grid at a target tempo (default 134 BPM); drops trailing partial windows.
-tk sample chop loop.wav --mode bars --bars 1 --bpm 134 --out-dir chops --registry library/samples/registry.json
+tk sample chop loop.wav --mode bars --bars 1 --bpm 134 --output-dir chops --registry library/samples/registry.json
 # Equal slices / transient slices:
-tk sample chop loop.wav --mode equal --count 8 --out-dir chops
-tk sample chop loop.wav --mode transients --out-dir chops
+tk sample chop loop.wav --mode equal --count 8 --output-dir chops
+tk sample chop loop.wav --mode transients --output-dir chops
 ```
 
 SDK:

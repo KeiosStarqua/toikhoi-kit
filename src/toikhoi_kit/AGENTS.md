@@ -79,7 +79,41 @@ from toikhoi_kit.core import (
 | daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `track_*`, `region_*`, `plugin_*`, automation helpers |
 | pipeline | `pipeline/*` | `Pipeline`, `PipelineStage`, stage cache, `run_pipeline` |
 | skills | `skills/*` | bundled Markdown skills, `list_skills`, `get_skill`, `install_command`, `run_install` |
-| cli | `cli/*` | Typer `app` exposing `tk` subcommands for every module |
+| cli | `cli/*`, `cli/commands/*` | Typer `app` exposing standardized `tk <domain>` subcommands, JSON envelope, exit codes and deprecated aliases |
+
+### CLI contracts (`cli/`)
+
+Layout: `app.py` (root Typer app, version/doctor), `context.py` (error mapping, audio I/O, config
+helpers), `options.py` (shared Annotated options), `output.py` (`CommandResult` envelope/human
+renderer), `errors.py` (`ExitCode`, `CLIError`, path checks), `aliases.py` (hidden deprecated
+commands), and `commands/<domain>.py` per CLI domain (audio, dsp, vocal, harmony, rhythm, midi,
+sample, synth, arrangement, mix, master, daw, pipeline, skill). `cli/__init__.py` only re-exports
+`app` for the `toikhoi_kit.cli:app` entry point.
+
+- Command shape: `tk <domain> [resource] <action> [arguments] [options]`; domains are nouns,
+  actions are verbs, names/flags are `kebab-case`, unit-bearing flags include units
+  (`--attack-ms`, `--frequency-hz`, `--threshold-db`, `--start-sec`).
+- CLI modules orchestrate SDK calls only; DSP algorithms and music business logic live in the
+  domain modules. Chain/automation YAML parsing maps config to existing SDK effect classes/points.
+- Output: TTY stdout gets the short human view; piped stdout gets JSON automatically;
+  `--format json|text` and `--json` override it. JSON envelope (schema `1.0`):
+  `{schema_version, command, status, data, warnings, artifacts}`; errors in JSON mode go to
+  stderr with an `error` object. Commands return `CommandResult(data, human, ...)` and call
+  `context.run_command(...)` — never print Rich tables/colors/progress into JSON output.
+- Exit codes (`errors.ExitCode`): 0 ok, 1 execution error, 2 bad arguments, 3 resource not found,
+  4 validation/quality check failed, 5 provider failed, 6 external dependency missing.
+- Validation/quality commands emit `status: "failed"` on stdout with exit code 4; `--dry-run`
+  prints the plan without executing; output writes refuse overwriting the input path in place
+  unless `--force`.
+- Deprecated aliases in `aliases.py` and `commands/*.py` (`arrange`, `qc`, `skills`,
+  `generate sample`, `daw ardour inspect|copy|render`, `rhythm list|generate`,
+  `sample ingest|validate`, `vocal phrases|pitch|intensity`, `dsp spectrogram`) keep the old raw
+  payload, human output and exit code (legacy=1) via `CommandResult.legacy_data/legacy_human`
+  and `run_command(..., legacy=True)`. New work uses the standardized domain commands.
+- `tk skill show` and `--skills` always print raw Markdown; `tk skill install` delegates to the
+  skills CLI and forwards `--json` there.
+- Tests patch `toikhoi_kit.cli.output._stdout_is_tty` for the human view; contract tests live in
+  `tests/test_cli.py` and `tests/test_cli_domains.py`.
 
 ### Pipeline caching
 
@@ -92,15 +126,13 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 - Module folders use `__init__.py` re-exports for their public API; keep public surfaces small
   and typed.
 - Deterministic algorithms accept/use an explicit `seed`; default seeds are fixed.
-- `cli`: `tk` follows herdr-core output mode — a TTY stdout gets the short human view, piped
-  stdout (scripts/agents) gets JSON automatically, `--json` forces JSON anywhere; errors are a
-  JSON envelope on stderr in JSON mode, and `tk skills show`/`--skills` always print raw Markdown.
-- `tk` commands use `_emit(data, human, as_json)` so every command computes both forms instead
-  of branching on TTY inline; tests patch `toikhoi_kit.cli._stdout_is_tty` for the human view.
+- `cli`: follow the CLI contracts above — new command paths use the JSON envelope and exit-code
+  table; legacy aliases preserve old raw payloads/output codes until removed. Do not reintroduce
+  domain logic into CLI modules.
 - Never hardcode song names, vocal paths, BPMs, keys, session names or absolute paths.
 - Do not add heavy AI deps at import time; keep them under the optional `ai` extra.
 - Pipeline stage boundaries intentionally catch broad exceptions to record them in the manifest;
-  CLI commands report errors cleanly (`pyproject.toml` ruff ignores).
+  CLI commands report errors cleanly via `CLIError`/`run_command`.
 
 ## Verification
 
