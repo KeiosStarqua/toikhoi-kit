@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Self
@@ -14,6 +15,7 @@ from .plugins import _atomic_write_text, ardour_config_path
 
 DEFAULT_OSC_HOST = "127.0.0.1"
 DEFAULT_OSC_PORT = 3819
+OSC_PROTOCOL_NAME = "Open Sound Control (OSC)"
 OscArg = int | float | str | bytes
 _OSC_PROTOCOL_RE = re.compile(r'<Protocol\b[^>]*\bname="Open Sound Control \(OSC\)"[^>]*>')
 _ACTIVE_ATTR_RE = re.compile(r'\bactive="[^"]*"')
@@ -48,12 +50,28 @@ def ardour_is_running() -> bool:
     return False
 
 
+def _parse_config_xml(text: str, path: Path) -> ET.Element:
+    try:
+        return ET.fromstring(text)
+    except ET.ParseError as exc:
+        raise ValueError(f"invalid Ardour config XML in {path}: {exc}") from exc
+
+
+def _find_osc_protocol(root: ET.Element) -> ET.Element | None:
+    protocols = root.find("ControlProtocols")
+    if protocols is None:
+        return None
+    for protocol in protocols.findall("Protocol"):
+        if protocol.get("name") == OSC_PROTOCOL_NAME:
+            return protocol
+    return None
+
+
 def _osc_protocol_active(text: str, path: Path) -> bool:
-    match = _OSC_PROTOCOL_RE.search(text)
-    if match is None:
+    protocol = _find_osc_protocol(_parse_config_xml(text, path))
+    if protocol is None:
         raise ValueError(f"OSC protocol entry not found in Ardour config: {path}")
-    active = _ACTIVE_ATTR_RE.search(match.group(0))
-    return active is not None and active.group(0) == 'active="1"'
+    return protocol.get("active") == "1"
 
 
 def osc_config_status(config_path: str | Path | None = None) -> OscConfigResult:
@@ -93,20 +111,25 @@ def set_osc_config(
             "(or pass --force; running Ardour overwrites this on exit)"
         )
     text = path.read_text(encoding="utf-8")
-    match = _OSC_PROTOCOL_RE.search(text)
+    root = _parse_config_xml(text, path)
+    if root.find("ControlProtocols") is None:
+        raise ValueError(f"Ardour config has no ControlProtocols section: {path}")
+    protocol = _find_osc_protocol(root)
     value = "1" if enabled else "0"
-    if match is not None:
+    if protocol is not None:
+        match = _OSC_PROTOCOL_RE.search(text)
+        if match is None:
+            raise ValueError(f"OSC protocol entry not found in Ardour config: {path}")
         tag = match.group(0)
-        if _ACTIVE_ATTR_RE.search(tag):
-            new_tag = _ACTIVE_ATTR_RE.sub(f'active="{value}"', tag, count=1)
-        else:
+        new_tag = _ACTIVE_ATTR_RE.sub(f'active="{value}"', tag, count=1)
+        if new_tag == tag and not _ACTIVE_ATTR_RE.search(tag):
             end = "/>" if tag.endswith("/>") else ">"
             new_tag = f'{tag[: -len(end)].rstrip()} active="{value}"{end}'
         if not _CONFIG_ATTR_RE.search(new_tag):
             end = "/>" if new_tag.endswith("/>") else ">"
             new_tag = f'{new_tag[: -len(end)].rstrip()} config=""{end}'
         new_text = text[: match.start()] + new_tag + text[match.end() :]
-        changed = _osc_protocol_active(text, path) != enabled
+        changed = protocol.get("active") != value
     else:
         closing = re.search(r"^([ \t]*)</ControlProtocols>", text, re.MULTILINE)
         if closing is None:

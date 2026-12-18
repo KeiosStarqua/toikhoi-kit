@@ -218,6 +218,10 @@ def test_osc_config_inserts_missing_protocol_and_validates(
     missing = tmp_path / "missing" / "config"
     with pytest.raises(FileNotFoundError, match="Ardour config not found"):
         set_osc_config(True, config_path=missing)
+    malformed = tmp_path / "malformed"
+    malformed.write_text("<Ardour><ControlProtocols>", encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid Ardour config XML"):
+        set_osc_config(True, config_path=malformed)
 
 
 def test_cli_osc_config_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

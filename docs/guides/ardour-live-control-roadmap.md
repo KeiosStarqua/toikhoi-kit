@@ -1,8 +1,8 @@
 # Ardour live control — roadmap and implementation intent
 
 Status: **partially implemented.** Phase 1 send-only OSC is in `daw/ardour/osc.py`
-(`tk daw ardour osc play|stop|save|goto-start|gain|mute|solo|pan|action`) using a stdlib UDP
-codec (no `python-osc` dependency). `tk daw ardour osc enable|disable|status` auto-configures
+(`tk daw ardour osc play|stop|save|goto-start|gain|mute|solo|pan|action`) via `python-osc`.
+`tk daw ardour osc enable|disable|status` auto-configures
 the OSC control protocol in Ardour's user config (stop `ardour9` first; `--force` overrides).
 Still proposed: OSC feedback listener, embedded-Lua IPC bridge and events. The exact Lua
 bindings, action slots and OSC signatures have not yet been verified against the installed
@@ -138,7 +138,7 @@ Response:
 }
 ```
 
-Trigger from Python (example uses `python-osc`, which is **not yet a dependency**):
+Trigger from Python (example uses `python-osc`):
 
 ```python
 from pythonosc.udp_client import SimpleUDPClient
