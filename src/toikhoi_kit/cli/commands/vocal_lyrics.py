@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -16,6 +17,11 @@ lyrics_app = typer.Typer(
     no_args_is_help=True,
     help="Lyrics transcription (AudioShake), cached SQLite artifacts and arrangement context.",
 )
+auth_app = typer.Typer(
+    no_args_is_help=True,
+    help="AudioShake authentication: login, set API key, whoami and logout.",
+)
+lyrics_app.add_typer(auth_app, name="auth")
 
 AudioArg = Annotated[Path, typer.Argument(help="Vocal audio file.")]
 DbOption = Annotated[
@@ -280,9 +286,148 @@ def vocal_lyrics_context_impl(
     return CommandResult(data=data, human=human)
 
 
+def vocal_lyrics_auth_set_key_impl(api_key: str | None = None) -> CommandResult:
+    from ...lyrics.auth import set_api_key
+
+    if api_key is None:
+        if sys.stdin.isatty():
+            api_key = typer.prompt("AudioShake API key", hide_input=True)
+        else:
+            api_key = sys.stdin.read().strip()
+    if not api_key or not api_key.strip():
+        raise CLIError("AudioShake API key must not be empty", ExitCode.USAGE)
+    data = _translate(lambda: set_api_key(api_key))
+    return CommandResult(
+        data=data,
+        human=f"Stored AudioShake API key in {data['path']} (owner-only permissions)",
+    )
+
+
+def vocal_lyrics_auth_login_impl(
+    *,
+    open_browser: bool = True,
+    timeout: float = 300.0,
+) -> CommandResult:
+    from ...lyrics.auth import login
+
+    def on_url(url: str) -> None:
+        if not open_browser:
+            typer.echo("Open this URL in a browser to sign in:", err=True)
+            typer.echo(url, err=True)
+
+    data = _translate(lambda: login(open_browser=open_browser, timeout=timeout, on_url=on_url))
+    return CommandResult(
+        data=data,
+        human=f"Signed in to AudioShake as {data['signed_in_as']}",
+    )
+
+
+def vocal_lyrics_auth_whoami_impl() -> CommandResult:
+    from ...lyrics.auth import whoami
+
+    data = _translate(whoami)
+    human: list[str] = []
+    if data.get("api_key_source"):
+        human.append(
+            f"Using API key from {data['api_key_source']} (takes precedence over login session)"
+        )
+    if data.get("signed_in_as"):
+        human.append(f"Signed in to AudioShake as {data['signed_in_as']}")
+    if data.get("session_error"):
+        human.append(f"Session warning: {data['session_error']}")
+    if not human:
+        human = [
+            (
+                "No AudioShake credentials configured. Run "
+                "`tk vocal lyrics auth set-key` or `tk vocal lyrics auth login`."
+            )
+        ]
+    warnings = [f"session: {data['session_error']}"] if data.get("session_error") else []
+    return CommandResult(data=data, human=human, warnings=warnings)
+
+
+def vocal_lyrics_auth_logout_impl(*, everything: bool = False) -> CommandResult:
+    from ...lyrics.auth import logout
+
+    data = _translate(lambda: logout(everything=everything))
+    human = ["Signed out of AudioShake session"]
+    if data.get("cleared_api_key"):
+        human.append(f"Removed stored API key from {data['credentials_path']}")
+    return CommandResult(data=data, human=human)
+
+
 # ---------------------------------------------------------------------------
 # Typer commands
 # ---------------------------------------------------------------------------
+@auth_app.command("set-key")
+def vocal_lyrics_auth_set_key(
+    api_key: Annotated[
+        str | None,
+        typer.Argument(help="API key. Omit to read from stdin or a hidden prompt."),
+    ] = None,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Store an AudioShake API key in the owner-only credentials file."""
+    run_command(
+        "vocal lyrics auth set-key",
+        lambda: vocal_lyrics_auth_set_key_impl(api_key),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@auth_app.command("login")
+def vocal_lyrics_auth_login(
+    no_browser: Annotated[
+        bool, typer.Option("--no-browser", help="Print the sign-in URL instead of opening it.")
+    ] = False,
+    timeout: Annotated[
+        float, typer.Option("--timeout", help="Seconds to wait for browser sign-in.")
+    ] = 300.0,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Sign in through AudioShake's browser flow and cache the session."""
+    run_command(
+        "vocal lyrics auth login",
+        lambda: vocal_lyrics_auth_login_impl(open_browser=not no_browser, timeout=timeout),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@auth_app.command("whoami")
+def vocal_lyrics_auth_whoami(
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Show which AudioShake credential would be used (never prints secrets)."""
+    run_command(
+        "vocal lyrics auth whoami",
+        vocal_lyrics_auth_whoami_impl,
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@auth_app.command("logout")
+def vocal_lyrics_auth_logout(
+    everything: Annotated[
+        bool, typer.Option("--all", help="Forget cached sessions for every API host.")
+    ] = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Sign out, forget the cached session and remove a stored API key."""
+    run_command(
+        "vocal lyrics auth logout",
+        lambda: vocal_lyrics_auth_logout_impl(everything=everything),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
 @lyrics_app.command("transcribe")
 def vocal_lyrics_transcribe(
     path: AudioArg,

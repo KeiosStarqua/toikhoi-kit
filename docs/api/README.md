@@ -112,8 +112,20 @@ tk vocal lyrics context vocal.wav --bpm 134 --profile arrangement \
 `alignment` (lines, words), `full` (everything). `--from/--to` accept `ms`, `s`, `m`, `h`; `--bars`
 is a 1-based inclusive bar range and requires `--bpm` (plus optional `--time-signature`, default
 `4/4`). The SQLite DB defaults to `$XDG_DATA_HOME/toikhoi-kit/lyrics.sqlite3` and can be overridden
-with `--db` / `TOIKHOI_KIT_LYRICS_DB`. Set `AUDIOSHAKE_API_KEY` (or run `audioshake login` once)
-before transcribing. API keys are never stored in the DB.
+with `--db` / `TOIKHOI_KIT_LYRICS_DB`.
+
+AudioShake authentication:
+
+```sh
+tk vocal lyrics auth login [--no-browser]       # browser sign-in, cached by the SDK
+tk vocal lyrics auth set-key <key>              # or pipe key on stdin / hidden prompt
+tk vocal lyrics auth whoami                     # show credential source, never the secret
+tk vocal lyrics auth logout [--all]             # forget session + remove stored key
+```
+
+Priority: `AUDIOSHAKE_API_KEY` env > stored key in `$XDG_CONFIG_HOME/toikhoi-kit/credentials.json`
+(owner-only permissions; override path with `TOIKHOI_KIT_CREDENTIALS`) > SDK cached login session.
+Secrets are never stored in the SQLite cache.
 
 ## Examples
 

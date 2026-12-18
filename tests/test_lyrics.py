@@ -559,6 +559,142 @@ def test_cli_vocal_lyrics_commands(tmp_path, monkeypatch):
     assert "not found" in missing.output
 
 
+def test_auth_api_key_storage_permissions_and_precedence(tmp_path, monkeypatch):
+    from toikhoi_kit.infrastructure import secrets as kit_secrets
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.delenv("TOIKHOI_KIT_CREDENTIALS", raising=False)
+    monkeypatch.delenv("AUDIOSHAKE_API_KEY", raising=False)
+    path = kit_secrets.credentials_path()
+    assert path == tmp_path / "config" / "toikhoi-kit" / "credentials.json"
+    assert kit_secrets.audioshake_api_key() is None
+    assert kit_secrets.audioshake_credential_source() is None
+
+    saved = kit_secrets.save_audioshake_api_key(" key-123 ")
+    assert saved == path and path.is_file()
+    assert (path.stat().st_mode & 0o777) == 0o600
+    assert kit_secrets.audioshake_api_key() == "key-123"
+    assert kit_secrets.audioshake_credential_source() == f"config:{path}"
+
+    monkeypatch.setenv("AUDIOSHAKE_API_KEY", "env-key")
+    assert kit_secrets.audioshake_api_key() == "env-key"
+    assert kit_secrets.audioshake_credential_source() == "env:AUDIOSHAKE_API_KEY"
+    monkeypatch.delenv("AUDIOSHAKE_API_KEY")
+    assert kit_secrets.clear_audioshake_api_key() is True
+    assert kit_secrets.audioshake_api_key() is None
+    assert kit_secrets.clear_audioshake_api_key() is False
+
+    path.write_text("{bad json", encoding="utf-8")
+    assert kit_secrets.stored_audioshake_api_key() is None
+    with pytest.raises(ValueError, match="must not be empty"):
+        kit_secrets.save_audioshake_api_key("   ")
+
+
+def test_provider_resolves_stored_key_and_cached_login_session(tmp_path, monkeypatch):
+    import audioshake.auth as sdk_auth
+
+    from toikhoi_kit.infrastructure import secrets as kit_secrets
+    from toikhoi_kit.lyrics.providers.audioshake import _resolve_credentials
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.delenv("AUDIOSHAKE_API_KEY", raising=False)
+    monkeypatch.delenv("TOIKHOI_KIT_CREDENTIALS", raising=False)
+    monkeypatch.setattr(sdk_auth, "get_valid_token", lambda: None)
+    assert _resolve_credentials() == (None, None)
+
+    kit_secrets.save_audioshake_api_key("stored-key")
+    called: list[int] = []
+
+    def fake_token():
+        called.append(1)
+        return type("Token", (), {"api_token": "bearer-token"})()
+
+    monkeypatch.setattr(sdk_auth, "get_valid_token", fake_token)
+    assert _resolve_credentials() == ("stored-key", None)
+    assert called == []
+
+    kit_secrets.clear_audioshake_api_key()
+    assert _resolve_credentials() == (None, "bearer-token")
+    assert called == [1]
+    assert _resolve_credentials("explicit-key") == ("explicit-key", None)
+
+
+def test_cli_auth_commands(tmp_path, monkeypatch):
+    import audioshake.auth as sdk_auth
+
+    from toikhoi_kit.infrastructure import secrets as kit_secrets
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("AUDIOSHAKE_CONFIG_DIR", str(tmp_path / "audioshake"))
+    monkeypatch.delenv("AUDIOSHAKE_API_KEY", raising=False)
+    monkeypatch.delenv("TOIKHOI_KIT_CREDENTIALS", raising=False)
+
+    result = runner.invoke(app, ["vocal", "lyrics", "auth", "set-key", "secret-key-1", "--json"])
+    assert result.exit_code == 0, result.output
+    envelope = json.loads(result.stdout)
+    assert envelope["command"] == "vocal lyrics auth set-key"
+    assert envelope["data"]["stored"] is True
+    assert "secret-key-1" not in result.stdout
+    assert kit_secrets.audioshake_api_key() == "secret-key-1"
+
+    piped = runner.invoke(
+        app,
+        ["vocal", "lyrics", "auth", "set-key", "--json"],
+        input="secret-key-2\n",
+    )
+    assert piped.exit_code == 0, piped.output
+    assert kit_secrets.audioshake_api_key() == "secret-key-2"
+
+    monkeypatch.setattr(sdk_auth, "get_valid_token", lambda: None)
+    who = runner.invoke(app, ["vocal", "lyrics", "auth", "whoami", "--json"])
+    assert who.exit_code == 0, who.output
+    who_data = json.loads(who.stdout)["data"]
+    assert who_data["credential"] == "api_key"
+    assert who_data["api_key_source"].startswith("config:")
+    assert "secret-key-2" not in who.stdout
+
+    captured: dict[str, object] = {}
+
+    class FakeTokens:
+        expires_at = 123.0
+
+        def describe(self) -> str:
+            return "user@example.com"
+
+    def fake_login(*, open_browser=True, timeout=300.0, on_url=None):
+        captured["open_browser"] = open_browser
+        captured["timeout"] = timeout
+        if on_url is not None:
+            on_url("https://signin.example/url")
+        return FakeTokens()
+
+    monkeypatch.setattr(sdk_auth, "login", fake_login)
+    login = runner.invoke(app, ["vocal", "lyrics", "auth", "login", "--no-browser", "--json"])
+    assert login.exit_code == 0, login.output
+    login_data = json.loads(login.stdout)["data"]
+    assert login_data["credential"] == "session"
+    assert login_data["signed_in_as"] == "user@example.com"
+    assert captured["open_browser"] is False
+    assert "https://signin.example/url" in login.output
+
+    logged_out: dict[str, object] = {}
+
+    def fake_logout(*, everything=False):
+        logged_out["everything"] = everything
+
+    monkeypatch.setattr(sdk_auth, "logout", fake_logout)
+    logout = runner.invoke(app, ["vocal", "lyrics", "auth", "logout", "--all", "--json"])
+    assert logout.exit_code == 0, logout.output
+    logout_data = json.loads(logout.stdout)["data"]
+    assert logout_data["signed_out"] is True
+    assert logout_data["cleared_api_key"] is True
+    assert logged_out["everything"] is True
+    assert kit_secrets.audioshake_api_key() is None
+
+    empty = runner.invoke(app, ["vocal", "lyrics", "auth", "set-key", "   "])
+    assert empty.exit_code == 2
+
+
 def test_cli_vocal_lyrics_errors(tmp_path, monkeypatch):
     from toikhoi_kit.lyrics import service as service_module
 

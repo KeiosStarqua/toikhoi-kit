@@ -6,9 +6,31 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from ...infrastructure.secrets import audioshake_api_key
+from ...infrastructure import secrets
 from ..errors import LyricsProviderError
 from .base import LyricsProvider, ProviderTaskState
+
+
+def _resolve_credentials(explicit_api_key: str | None = None) -> tuple[str | None, str | None]:
+    """Resolve API key first, else cached SDK login bearer token."""
+    api_key = explicit_api_key or secrets.audioshake_api_key()
+    if api_key:
+        return api_key, None
+    try:
+        from audioshake import auth
+    except ImportError as exc:  # pragma: no cover - dependency is pinned
+        raise LyricsProviderError(f"missing dependency: {exc}") from exc
+    try:
+        tokens = auth.get_valid_token()
+    except Exception as exc:
+        raise LyricsProviderError(
+            f"AudioShake sign-in session could not be used: {exc}. "
+            "Run `tk vocal lyrics auth login` or set AUDIOSHAKE_API_KEY.",
+            retryable=False,
+        ) from exc
+    if tokens is not None:
+        return None, tokens.api_token
+    return None, None
 
 
 class AudioShakeProvider(LyricsProvider):
@@ -31,7 +53,8 @@ class AudioShakeProvider(LyricsProvider):
                 from audioshake import AudioShake
             except ImportError as exc:  # pragma: no cover - dependency is pinned
                 raise LyricsProviderError(f"missing dependency: {exc}") from exc
-            self._client = AudioShake(api_key=self._api_key or audioshake_api_key())
+            api_key, bearer_token = _resolve_credentials(self._api_key)
+            self._client = AudioShake(api_key=api_key, bearer_token=bearer_token)
         return self._client
 
     def close(self) -> None:
@@ -176,7 +199,10 @@ def _wrap_error(exc: Exception, *, submit: bool = False) -> LyricsProviderError:
         return LyricsProviderError(message, retryable=False, status=status)
     if name in ("AuthenticationError", "AuthError"):
         return LyricsProviderError(
-            f"AudioShake authentication failed: {message}", retryable=False, status=status
+            f"AudioShake authentication failed: {message}. "
+            "Set AUDIOSHAKE_API_KEY or run `tk vocal lyrics auth login`.",
+            retryable=False,
+            status=status,
         )
     if name in ("APIConnectionError", "APITimeoutError"):
         ambiguous = submit

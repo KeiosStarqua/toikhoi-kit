@@ -142,8 +142,16 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
 
 ### Lyrics engine (`lyrics/`, `cli/commands/vocal_lyrics.py`)
 
-- `tk vocal lyrics` exposes the MVP commands `transcribe`, `show`, `words`, `lines`, `context`.
-  Query commands read the SQLite cache/artifact only and never call AudioShake.
+- `tk vocal lyrics` exposes the MVP commands `transcribe`, `show`, `words`, `lines`, `context`,
+  plus `auth login | set-key | whoami | logout`. Query commands read the SQLite cache/artifact
+  only and never call AudioShake.
+- AudioShake credential precedence: explicit key > `AUDIOSHAKE_API_KEY` > Kit stored key in
+  `$XDG_CONFIG_HOME/toikhoi-kit/credentials.json` (`--credentials` env
+  `TOIKHOI_KIT_CREDENTIALS` override, mode 600) > SDK cached login session
+  (`~/.audioshake/credentials.json` via `audioshake.auth.get_valid_token`). `auth set-key` stores
+  the key without printing it; `auth login` runs the SDK browser flow; `auth whoami` reports the
+  source without secrets; `auth logout` forgets the SDK session and clears the stored key.
+  Secrets are never stored in SQLite.
 - AudioShake is used through the official `audioshake` SDK, imported lazily inside the provider
   adapter (`lyrics/providers/audioshake.py`). Keep `audioshake` out of CLI startup imports.
 - `tk vocal lyrics transcribe` defaults to model `alignment` (`transcription` optional), caches by
