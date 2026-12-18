@@ -1,4 +1,4 @@
-"""Ardour session inspection, copy, automation helpers and non-interactive render."""
+"""Ardour session inspection, XML plugin editing, copy, automation helpers and render."""
 
 from ._xml import parse_ardour_length, parse_ardour_time
 from .alignment import (
@@ -42,11 +42,17 @@ from .osc import (
 )
 from .plugins import (
     PLUGIN_PATH_OPTIONS,
+    SUPPORTED_PLUGINS,
     PluginInfo,
+    PluginParameter,
     PluginPathResult,
+    PluginSpec,
+    add_plugin,
     add_plugin_path,
     ardour_config_path,
     list_plugins,
+    remove_plugin,
+    resolve_plugin_spec,
 )
 from .regions import RegionInfo, list_regions, region_at_time
 from .registry import ArdourProject, ArdourProjectRegistry, registry_path
@@ -91,6 +97,7 @@ __all__ = [
     "DEFAULT_OSC_PORT",
     "DEFAULT_OSC_REPLY_PORT",
     "PLUGIN_PATH_OPTIONS",
+    "SUPPORTED_PLUGINS",
     "ArdourOSCClient",
     "ArdourProject",
     "ArdourProjectRegistry",
@@ -102,13 +109,16 @@ __all__ = [
     "OscConfigResult",
     "OscReply",
     "PluginInfo",
+    "PluginParameter",
     "PluginPathResult",
+    "PluginSpec",
     "RegionInfo",
     "RenderError",
     "TempoMap",
     "TempoSegment",
     "TimelineRegion",
     "TrackInfo",
+    "add_plugin",
     "add_plugin_path",
     "alignment_root",
     "analyze_track_alignment",
@@ -147,9 +157,11 @@ __all__ = [
     "read_tempo_map",
     "region_at_time",
     "registry_path",
+    "remove_plugin",
     "render_command",
     "render_session",
     "render_track_analysis_buffer",
+    "resolve_plugin_spec",
     "resolve_region_sources",
     "resolve_track_regions",
     "restore_alignment_backup",

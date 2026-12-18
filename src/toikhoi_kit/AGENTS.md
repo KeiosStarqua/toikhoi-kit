@@ -79,7 +79,7 @@ from toikhoi_kit.core import (
 | mastering | `mastering/*` | `lufs`, `normalize_loudness`, `limit_peak`, `master`, `analyze_master` |
 | providers | `providers/*` | `MusicProvider` protocol, `MozartProvider`, `ProviderError`, `LocalProvider` |
 | audioshake | `audioshake/*` | `run_sources`, `list_models`, `list_tasks`, `collect_sources`, `output_dirs`, `resolve_credentials`, `AudioShakeServiceError`; CLI `tk audioshake run|models|tasks list|auth` |
-| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, `add_plugin_path`/`ardour_config_path`, automation helpers; `read_tempo_map`, `generate_session_grid`, `resolve_track_regions`, `render_track_analysis_buffer`, `analyze_track_alignment`, `inspect_grid`, `apply_track_alignment`, `check_track_alignment`, `run_track_alignment`, `create_session_backup`, `stage_alignment_operations`, `commit_alignment_transaction`, `restore_alignment_backup`; `ArdourOSCClient`, `encode_osc_message`, `decode_osc_message`, `OscConfigResult`, `osc_config_status`, `set_osc_config`, `ardour_is_running` |
+| daw/ardour | `daw/ardour/*` | `ArdourSession` inspect/render/create, `open_session` (ardour9 GUI), `ArdourProjectRegistry`, `track_*`, `region_*`, `plugin_*`, `SUPPORTED_PLUGINS`/`PluginSpec`, `add_plugin`/`remove_plugin`, `add_plugin_path`/`ardour_config_path`, automation helpers; `read_tempo_map`, `generate_session_grid`, `resolve_track_regions`, `render_track_analysis_buffer`, `analyze_track_alignment`, `inspect_grid`, `apply_track_alignment`, `check_track_alignment`, `run_track_alignment`, `create_session_backup`, `stage_alignment_operations`, `commit_alignment_transaction`, `restore_alignment_backup`; `ArdourOSCClient`, `encode_osc_message`, `decode_osc_message`, `OscConfigResult`, `osc_config_status`, `set_osc_config`, `ardour_is_running` |
 | pipeline | `pipeline/*` | `Pipeline`, `PipelineStage`, stage cache, `run_pipeline` |
 | skills | `skills/*` | bundled Markdown skills, `list_skills`, `get_skill`, `install_command`, `run_install` |
 | cli | `cli/*`, `cli/commands/*` | Typer `app` exposing standardized `tk <domain>` subcommands, JSON envelope, exit codes and deprecated aliases |
@@ -236,6 +236,21 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
   OSC strip identifiers (tracks first; master/monitor may be excluded from the strip list).
   Tests inject a fake client/socket; no real UDP in tests.
 - Ardour offline XML/CLI commands (`tk daw ardour session|track|region|plugin|automation|grid|project`, inspect/copy/render/alignment/transaction APIs) stay supported alongside live OSC; agents may choose either. Do not remove or replace them when extending live control.
+- Ardour plugin XML editing: `daw/ardour/plugin_specs.py` defines `SUPPORTED_PLUGINS`
+  (`lsp-parametric-eq`, `lsp-compressor`, `lsp-deesser`, `airwindows-consolidated`,
+  `lsp-limiter`) with LV2 URI, stereo channel count and control-port metadata (port index,
+  symbol, display name, default, Toggle flag). `add_plugin(session, track, plugin, *,
+  name=None, params=None, active=True, replace=False)` inserts an LV2 `Processor` after the
+  route's existing processors and before its `meter`/`main-outs` processors, allocates ids
+  above every numeric `id`/`audio-playlist`/`orig-track-id` (and `id-counter`), advances
+  `id-counter`, writes the session XML atomically and returns `PluginInfo`. `params` accepts
+  symbol, display name or port-number keys; bool/number/string values are normalized and a
+  `dB` string suffix converts to linear amplitude (`10**(dB/20)`). Same-name plugins require
+  `replace=True` (replaced in place); unknown plugins/params/tracks raise `ValueError` /
+  `KeyError`. `remove_plugin` removes by display name or numeric id. CLI:
+  `tk daw ardour plugin add <session> --track T --plugin KEY [--name N] [--param SYM=VAL]...
+  [--active/--inactive] [--replace]` and `tk daw ardour plugin remove <session> PLUGIN --track T`.
+  Tests: `tests/test_ardour_plugins.py`.
 - Live OSC gotchas verified on Ardour 9.11: replies arrive on UDP 8000; `/access_action` takes
   action names from `ardour9 -A` (e.g. `Common/Save`); `/strip/state/#current_value` indexes
   routes from 0 while OSC strip ids start at 1 (client sends `strip_id - 1`); hiding a strip

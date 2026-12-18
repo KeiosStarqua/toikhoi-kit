@@ -46,7 +46,9 @@ from toikhoi_kit.mastering import lufs, normalize_loudness, limit_peak, master, 
 from toikhoi_kit.providers import (
     MusicProvider, ProviderError, JobStore, MozartProvider, LocalProvider,
 )
-from toikhoi_kit.daw.ardour import ArdourSession, copy_session, render_session
+from toikhoi_kit.daw.ardour import (
+    ArdourSession, add_plugin, copy_session, remove_plugin, render_session,
+)
 from toikhoi_kit.pipeline import Pipeline, Stage, run_pipeline
 from toikhoi_kit.skills import list_skills, get_skill, install_command, run_install
 ```

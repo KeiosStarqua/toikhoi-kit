@@ -24,7 +24,7 @@ toikhoi-kit
   mixing      gain staging, sidechain ducking, automation, track mixdown
   mastering   LUFS, true peak, limiting, mastering QC report
   providers   MusicProvider protocol, JobStore, Mozart AI, LocalProvider
-  daw.ardour  read-only session inspection + headless ardour9-export render
+  daw.ardour  session inspection, plugin XML add/remove, copy + headless ardour9-export render
   pipeline    staged execution with per-stage cache manifest
   cli         Typer app (`tk`)
 ```

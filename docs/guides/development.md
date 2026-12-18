@@ -77,10 +77,22 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
   to `plugin-path-vst3` (default), `plugin-path-vst` or `plugin-path-lxvst` in Ardour's user
   config (`~/.config/ardour9/config` or `$XDG_CONFIG_HOME/ardour9/config`), idempotently;
   other entries and config settings are preserved.
+- `tk daw ardour plugin add <session> --track TRACK --plugin KEY [--name NAME]
+  [--param SYMBOL=VALUE]... [--active/--inactive] [--replace] [--json]` inserts a supported
+  LV2 plugin into the session XML (`lsp-parametric-eq`, `lsp-compressor`, `lsp-deesser`,
+  `airwindows-consolidated`, `lsp-limiter`). Parameters may use port symbols, display names
+  or port indices; `dB` values (e.g. `al=-21dB`, `th=-1dB`) convert to linear amplitude.
+  Ids are allocated above existing ids and `id-counter` is updated; processors are placed
+  before meter/main-outs. Same-name plugins need `--replace` (replaced in place).
+  `tk daw ardour plugin remove <session> PLUGIN --track TRACK [--json]` removes a processor
+  by display name or id. Stop Ardour before editing session XML.
 - `tk daw ardour track|region|plugin|automation list|inspect ...` exposes read-only session
-  inspection helpers; `tk daw ardour plugin list <session>` lists inserted processors.
-- The adapter never edits the source session XML; session copy writes only the new `.ardour`
-  file. Other session changes belong to project-specific Lua/XML workflows.
+  inspection helpers; `tk daw ardour plugin list <session>` lists inserted processors, while
+  `plugin add|remove` are the XML write commands.
+- The adapter never edits source audio; session copy writes only the new `.ardour` file,
+  plugin add/remove edits the named session XML atomically, and alignment edits use the
+  `.toikhoi/alignment` transaction/backup workflow. Other session changes belong to
+  project-specific Lua/XML workflows.
 - `tk daw ardour session open` is an alias of `tk daw ardour open`.
 - Legacy direct aliases `tk daw ardour inspect|copy|render` and `tk qc session` remain during
   migration.

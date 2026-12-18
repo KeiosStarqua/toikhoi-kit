@@ -403,6 +403,57 @@ def daw_plugin_list_impl(path: Path, track: str | None = None) -> CommandResult:
     return CommandResult(data=data, human=human)
 
 
+def _parse_plugin_params(values: list[str] | None) -> dict[str, str]:
+    params: dict[str, str] = {}
+    for raw in values or []:
+        if "=" not in raw:
+            raise CLIError(f"invalid --param {raw!r}; expected SYMBOL=VALUE", ExitCode.USAGE)
+        key, value = raw.split("=", 1)
+        key = key.strip()
+        if not key:
+            raise CLIError(f"invalid --param {raw!r}; missing parameter name", ExitCode.USAGE)
+        params[key] = value.strip()
+    return params
+
+
+def daw_plugin_add_impl(
+    path: Path,
+    track: str,
+    plugin: str,
+    *,
+    name: str | None = None,
+    params: dict[str, str] | None = None,
+    active: bool = True,
+    replace: bool = False,
+) -> CommandResult:
+    sdk = _ardour()
+    session = _open_session(path)
+    info = sdk.add_plugin(
+        session,
+        track,
+        plugin,
+        name=name,
+        params=params,
+        active=active,
+        replace=replace,
+    )
+    data = asdict(info)
+    human = (
+        f"Added {info.name} (id={info.processor_id}, lv2) to {track} "
+        f"active={info.active} in {session.file}"
+    )
+    return CommandResult(data=data, human=human, artifacts=[str(session.file)])
+
+
+def daw_plugin_remove_impl(path: Path, track: str, plugin: str) -> CommandResult:
+    sdk = _ardour()
+    session = _open_session(path)
+    info = sdk.remove_plugin(session, track, plugin)
+    data = asdict(info)
+    human = f"Removed {info.name} (id={info.processor_id}) from {track}"
+    return CommandResult(data=data, human=human, artifacts=[str(session.file)])
+
+
 def daw_automation_list_impl(path: Path, track: str, parameter: str = "gain") -> CommandResult:
     sdk = _ardour()
     session = _open_session(path)
@@ -1179,6 +1230,76 @@ def daw_plugin_list(
     run_command(
         "daw ardour plugin list",
         lambda: daw_plugin_list_impl(path, track=track),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@plugin_app.command("add")
+def daw_plugin_add(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    track: Annotated[str, typer.Option("--track", help="Target track name.")],
+    plugin: Annotated[
+        str,
+        typer.Option(
+            "--plugin",
+            help=(
+                "Plugin key: lsp-parametric-eq, lsp-compressor, lsp-deesser, "
+                "airwindows-consolidated or lsp-limiter."
+            ),
+        ),
+    ],
+    name: Annotated[
+        str | None,
+        typer.Option("--name", help="Display name override (allows multiple instances)."),
+    ] = None,
+    param: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--param",
+            help="Parameter SYMBOL=VALUE; numeric dB values may use a dB suffix.",
+        ),
+    ] = None,
+    active: Annotated[
+        bool,
+        typer.Option("--active/--inactive", help="Whether the inserted processor is active."),
+    ] = True,
+    replace: Annotated[
+        bool,
+        typer.Option("--replace", help="Replace an existing same-name plugin on the track."),
+    ] = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Insert a supported LV2 plugin into a track's processor chain XML."""
+    run_command(
+        "daw ardour plugin add",
+        lambda: daw_plugin_add_impl(
+            path,
+            track,
+            plugin,
+            name=name,
+            params=_parse_plugin_params(param),
+            active=active,
+            replace=replace,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@plugin_app.command("remove")
+def daw_plugin_remove(
+    path: Annotated[Path, typer.Argument(help=SESSION_HELP)],
+    plugin: Annotated[str, typer.Argument(help="Plugin display name or processor id.")],
+    track: Annotated[str, typer.Option("--track", help="Track name.")],
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Remove a processor/plugin from a track's XML."""
+    run_command(
+        "daw ardour plugin remove",
+        lambda: daw_plugin_remove_impl(path, track, plugin),
         fmt=fmt,
         as_json=as_json,
     )

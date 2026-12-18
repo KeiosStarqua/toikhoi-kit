@@ -68,9 +68,9 @@ at 120 s. Use it to test pipelines or CLI flows without network/credits.
 
 ## Ardour adapter
 
-The adapter inspects sessions, copies them to new versioned directories, and renders; it
-never edits the source session XML (track/region edits stay in the project's own Lua/XML
-scripts).
+The adapter inspects sessions, edits plugin processor chains in the session XML
+(`plugin add|remove` for supported LV2 plugins), copies sessions to new versioned
+directories, and renders. Track/region edits stay in the project's own Lua/XML scripts.
 
 ```sh
 tk daw ardour open path/to/session_dir --dry-run          # resolves .ardour, prints ardour9 command
@@ -89,6 +89,8 @@ tk daw ardour track inspect path/to/session_dir Drums
 tk daw ardour region list path/to/session_dir --track Drums
 tk daw ardour region inspect path/to/session_dir loop_a
 tk daw ardour plugin list path/to/session_dir --track Drums
+tk daw ardour plugin add path/to/session_dir --track Raw --plugin lsp-compressor --param al=-21dB --json
+tk daw ardour plugin remove path/to/session_dir "LSP Compressor" --track Raw --json
 tk daw ardour plugin path add path/to/plugins --type vst3  # updates ~/.config/ardour9/config
 tk daw ardour automation list path/to/session_dir --track Drums --parameter gain
 ```

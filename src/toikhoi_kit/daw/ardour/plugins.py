@@ -1,15 +1,25 @@
-"""Ardour user-config helpers and read-only inspection of route plugins."""
+"""Ardour plug-in scan-path helpers and plugin XML inspection/editing."""
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import stat
 import tempfile
+import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from xml.sax.saxutils import escape
+
+from .plugin_specs import (
+    SUPPORTED_PLUGINS,
+    PluginParameter,
+    PluginSpec,
+    resolve_plugin_spec,
+)
 
 if TYPE_CHECKING:
     from .session import ArdourSession
@@ -164,3 +174,298 @@ def list_plugins(session: ArdourSession, track: str | None = None) -> list[Plugi
                 )
             )
     return plugins
+
+
+class _IdAllocator:
+    """Monotonic Ardour XML id allocator seeded above every numeric id."""
+
+    def __init__(self, root: ET.Element) -> None:
+        highest = 0
+        raw_counter = root.get("id-counter", "0")
+        if raw_counter.lstrip("-").isdigit():
+            highest = max(highest, int(raw_counter))
+        for element in root.iter():
+            for attr in ("id", "audio-playlist", "orig-track-id"):
+                value = element.get(attr)
+                if value and value.lstrip("-").isdigit():
+                    highest = max(highest, int(value))
+        self.next_id = highest + 1
+
+    def allocate(self) -> str:
+        value = str(self.next_id)
+        self.next_id += 1
+        return value
+
+
+def _resolve_edit_target(session: ArdourSession | str | Path) -> tuple[ET.Element, Path]:
+    from .alignment_writer import _resolve_session
+
+    root, file, _, _ = _resolve_session(session)
+    if file is None:
+        raise ValueError("an Ardour session file path or ArdourSession is required")
+    return root, file
+
+
+def _write_session_root(file: Path, root: ET.Element) -> None:
+    from .alignment_writer import atomic_write_bytes, serialize_session_xml
+
+    atomic_write_bytes(file, serialize_session_xml(root))
+
+
+def _find_route(root: ET.Element, track: str) -> ET.Element:
+    for route in root.findall("Routes/Route"):
+        if route.get("name") == track:
+            return route
+    raise KeyError(f"Track not found in Ardour session: {track!r}")
+
+
+def _format_number(value: float) -> str:
+    if not math.isfinite(value):
+        raise ValueError(f"plugin parameter value must be finite, got {value!r}")
+    return f"{value:.10g}"
+
+
+def _normalize_parameter_value(param: PluginParameter, value: Any) -> str:
+    if isinstance(value, bool):
+        return "1" if value else "0"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        return _format_number(value)
+    text = str(value).strip()
+    if param.is_toggle:
+        lowered = text.lower()
+        if lowered in {"1", "true", "on", "yes", "enable", "enabled"}:
+            return "1"
+        if lowered in {"0", "false", "off", "no", "disable", "disabled"}:
+            return "0"
+        raise ValueError(
+            f"parameter {param.symbol!r} is a toggle; expected true/false or 0/1, got {value!r}"
+        )
+    if text.lower().endswith("db"):
+        try:
+            db = float(text[:-2].strip())
+        except ValueError as exc:
+            raise ValueError(f"invalid dB value for {param.symbol!r}: {value!r}") from exc
+        return _format_number(10.0 ** (db / 20.0))
+    return text
+
+
+def _parameter_values(spec: PluginSpec, params: Mapping[Any, Any] | None) -> dict[str, str]:
+    values = {
+        param.symbol: _normalize_parameter_value(param, param.default) for param in spec.parameters
+    }
+    if not params:
+        return values
+    by_symbol = {param.symbol: param for param in spec.parameters}
+    by_name = {param.name: param for param in spec.parameters}
+    by_port = {param.port: param for param in spec.parameters}
+    for raw_key, raw_value in params.items():
+        key = str(raw_key).strip()
+        param = by_symbol.get(key) or by_name.get(key)
+        if param is None and key.lstrip("-").isdigit():
+            param = by_port.get(int(key))
+        if param is None:
+            available = ", ".join(p.symbol for p in spec.parameters) or "none"
+            raise ValueError(
+                f"unknown parameter {raw_key!r} for {spec.name}; available: {available}"
+            )
+        values[param.symbol] = _normalize_parameter_value(param, raw_value)
+    return values
+
+
+def _make_processor(
+    spec: PluginSpec,
+    display_name: str,
+    values: dict[str, str],
+    active: bool,
+    allocator: _IdAllocator,
+) -> ET.Element:
+    processor = ET.Element(
+        "Processor",
+        {
+            "id": allocator.allocate(),
+            "name": display_name,
+            "active": "1" if active else "0",
+            "user-latency": "0",
+            "use-user-latency": "0",
+            "type": "lv2",
+            "unique-id": spec.uri,
+            "count": "1",
+            "custom": "0",
+        },
+    )
+    automation = ET.SubElement(processor, "Automation")
+    for param in spec.parameters:
+        ET.SubElement(
+            automation,
+            "AutomationList",
+            {
+                "automation-id": f"parameter-{param.port}",
+                "id": allocator.allocate(),
+                "interpolation-style": "Discrete" if param.is_toggle else "Linear",
+                "time-domain": "AudioTime",
+                "state": "Off",
+            },
+        )
+    for tag in ("ConfiguredInput", "CustomSinks", "ConfiguredOutput"):
+        configured = ET.SubElement(processor, tag)
+        ET.SubElement(configured, "Channels", {"type": "audio", "count": str(spec.channels)})
+    ET.SubElement(processor, "PresetOutput")
+    input_map = ET.SubElement(processor, "InputMap-0")
+    output_map = ET.SubElement(processor, "OutputMap-0")
+    for channel in range(spec.channels):
+        ET.SubElement(
+            input_map,
+            "Channelmap",
+            {"type": "audio", "from": str(channel), "to": str(channel)},
+        )
+        ET.SubElement(
+            output_map,
+            "Channelmap",
+            {"type": "audio", "from": str(channel), "to": str(channel)},
+        )
+    ET.SubElement(processor, "ThruMap")
+    lv2 = ET.SubElement(
+        processor,
+        "lv2",
+        {
+            "last-preset-uri": "",
+            "last-preset-label": "",
+            "parameter-changed-since-last-preset": "0",
+        },
+    )
+    for param in spec.parameters:
+        ET.SubElement(lv2, "Port", {"symbol": param.symbol, "value": values[param.symbol]})
+    for param in spec.parameters:
+        ET.SubElement(
+            processor,
+            "Controllable",
+            {
+                "name": param.name,
+                "id": allocator.allocate(),
+                "flags": param.flags,
+                "value": values[param.symbol],
+                "parameter": str(param.port),
+                "symbol": param.symbol,
+            },
+        )
+    return processor
+
+
+def _default_insert_index(route: ET.Element) -> int:
+    children = list(route)
+    processor_indices = [index for index, child in enumerate(children) if child.tag == "Processor"]
+    if not processor_indices:
+        return len(children)
+    normal = [
+        index
+        for index in processor_indices
+        if children[index].get("type") not in ("meter", "main-outs")
+    ]
+    if normal:
+        return normal[-1] + 1
+    return processor_indices[0]
+
+
+def add_plugin(
+    session: ArdourSession | str | Path,
+    track: str,
+    plugin: str | PluginSpec,
+    *,
+    name: str | None = None,
+    params: Mapping[Any, Any] | None = None,
+    active: bool = True,
+    replace: bool = False,
+) -> PluginInfo:
+    """Insert a supported LV2 plugin into a route's ``Processor`` chain.
+
+    Edits the session XML atomically, allocating ids above every existing id
+    and advancing ``id-counter``. New processors go after the route's existing
+    processors and before its meter/main-outs processors. Values ending in
+    ``dB`` are converted to linear amplitude. Same-name processors require
+    ``replace=True`` and are replaced in place.
+    """
+    root, file = _resolve_edit_target(session)
+    route = _find_route(root, track)
+    spec = resolve_plugin_spec(plugin)
+    display_name = (name if name is not None else spec.name).strip()
+    if not display_name:
+        raise ValueError("plugin display name must not be empty")
+    values = _parameter_values(spec, params)
+    allocator = _IdAllocator(root)
+    existing = [
+        processor
+        for processor in route.findall("Processor")
+        if processor.get("name") == display_name
+    ]
+    if existing and not replace:
+        raise ValueError(
+            f"plugin {display_name!r} already exists on track {track!r}; "
+            "pass replace=True or a different name"
+        )
+    if existing:
+        insert_at = list(route).index(existing[0])
+        for processor in existing:
+            route.remove(processor)
+    else:
+        insert_at = _default_insert_index(route)
+    processor = _make_processor(spec, display_name, values, active, allocator)
+    route.insert(insert_at, processor)
+    root.set("id-counter", str(allocator.next_id))
+    _write_session_root(file, root)
+    return PluginInfo(
+        track=track,
+        processor_id=int(processor.get("id", "0")),
+        name=display_name,
+        type="lv2",
+        unique_id=spec.uri,
+        active=bool(active),
+    )
+
+
+def remove_plugin(
+    session: ArdourSession | str | Path,
+    track: str,
+    plugin: str | int,
+) -> PluginInfo:
+    """Remove a route processor by display name or numeric processor id."""
+    root, file = _resolve_edit_target(session)
+    route = _find_route(root, track)
+    target: ET.Element | None = None
+    for processor in route.findall("Processor"):
+        if isinstance(plugin, int) or str(plugin).lstrip("-").isdigit():
+            matched = processor.get("id") == str(plugin)
+        else:
+            matched = processor.get("name") == str(plugin)
+        if matched:
+            target = processor
+            break
+    if target is None:
+        raise KeyError(f"plugin not found on track {track!r}: {plugin!r}")
+    info = PluginInfo(
+        track=track,
+        processor_id=int(target.get("id", "0")),
+        name=target.get("name") or "",
+        type=target.get("type") or "",
+        unique_id=target.get("unique-id"),
+        active=target.get("active", "1") != "0",
+    )
+    route.remove(target)
+    _write_session_root(file, root)
+    return info
+
+
+__all__ = [
+    "SUPPORTED_PLUGINS",
+    "PluginInfo",
+    "PluginParameter",
+    "PluginPathResult",
+    "PluginSpec",
+    "add_plugin",
+    "add_plugin_path",
+    "ardour_config_path",
+    "list_plugins",
+    "remove_plugin",
+    "resolve_plugin_spec",
+]

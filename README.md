@@ -174,7 +174,7 @@ commands and `SampleRegistry` remain supported.
 | `mixing` | Gain staging, sidechain ducking, gain automation, track mixdown |
 | `mastering` | LUFS, true peak, peak limiting, loudness normalization, QC report |
 | `providers` | `MusicProvider` protocol, `JobStore`, `MozartProvider`, `LocalProvider` |
-| `daw.ardour` | Session XML inspection, GUI open (`ardour9`) and project-name registry, session copy (shared audio/peaks symlinks), plugin scan path config, headless render |
+| `daw.ardour` | Session XML inspection, GUI open (`ardour9`) and project-name registry, session copy (shared audio/peaks symlinks), plugin scan path config, plugin chain XML add/remove, headless render |
 | `pipeline` | Cached stages with on-disk manifest and config-driven default stages |
 | `cli` | Typer app `tk` |
 
@@ -199,9 +199,10 @@ publishes to PyPI via trusted publishing (environment `pypi`) and creates a GitH
 
 ## Known limitations
 
-- Ardour integration is inspection, GUI open (`ardour9`), session copy and `ardour9-export` rendering; source
-  sessions are never edited and session copy only rewrites the new session's name, UUID and
-  audio-search path (no track/region/layout editing).
+- Ardour integration covers session inspection, GUI open (`ardour9`), session copy,
+  plugin chain XML add/remove for supported LV2 plugins and `ardour9-export` rendering;
+  source audio is never edited, session copy only rewrites the new session's name, UUID and
+  audio-search path, and track/region/layout editing beyond plugins is not implemented.
 - Mozart provider targets the documented REST flow used by the companion project; no official
   status endpoint, so `get_status` uses the local job store or a one-shot wait probe.
 - Vocal high-intensity/breath regions, sample instrument classification and key estimates are
