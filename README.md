@@ -50,6 +50,7 @@ tk pipeline run pipeline.yaml --workdir out
 tk generate sample --provider mozart --prompt "warm Rhodes loop" --bpm 134 --key "Db major" --dry-run
 tk generate sample --provider local --prompt "test tone" --out-dir generated
 tk daw ardour inspect v6
+tk daw ardour copy v6 v7
 tk daw ardour render v6 --out renders/v6.wav --bits 24 --dry-run
 
 # Agent skills
@@ -81,7 +82,7 @@ audio in place.
 | `mixing` | Gain staging, sidechain ducking, gain automation, track mixdown |
 | `mastering` | LUFS, true peak, peak limiting, loudness normalization, QC report |
 | `providers` | `MusicProvider` protocol, `JobStore`, `MozartProvider`, `LocalProvider` |
-| `daw.ardour` | Read-only session XML inspection, plugin/region/marker parsing, headless render |
+| `daw.ardour` | Session XML inspection, session copy (shared audio/peaks symlinks), headless render |
 | `pipeline` | Cached stages with on-disk manifest and config-driven default stages |
 | `cli` | Typer app `tk` |
 
@@ -100,7 +101,9 @@ uv run tk --help
 
 ## Known limitations
 
-- Ardour integration is read-only inspection + `ardour9-export` rendering; no XML editing.
+- Ardour integration is inspection, session copy and `ardour9-export` rendering; source
+  sessions are never edited and session copy only rewrites the new session's name, UUID and
+  audio-search path (no track/region/layout editing).
 - Mozart provider targets the documented REST flow used by the companion project; no official
   status endpoint, so `get_status` uses the local job store or a one-shot wait probe.
 - Vocal high-intensity/breath regions, sample instrument classification and key estimates are

@@ -64,18 +64,25 @@ at 120 s. Use it to test pipelines or CLI flows without network/credits.
 
 ## Ardour adapter
 
-The adapter is **read-only inspection plus rendering** — it never edits `.ardour` XML, creates
-sessions, or clones tracks. Session mutations stay in the project's own Lua/XML scripts.
+The adapter inspects sessions, copies them to new versioned directories, and renders; it
+never edits the source session XML (track/region edits stay in the project's own Lua/XML
+scripts).
 
 ```sh
 tk daw ardour inspect path/to/session_dir --json     # or path/to/name.ardour
+tk daw ardour copy v6 v7                             # new session dir; refuses existing dst
 tk daw ardour render path/to/session_dir --out renders/mix.wav --bits 24 --dry-run
 tk daw ardour render path/to/session_dir --out renders/mix.wav --bits 24
 tk qc session path/to/session_dir
 ```
 
+`copy` creates a new session directory from the source XML: new session name, fresh UUID and
+rewritten `audio-search-path`; interchange `audiofiles` and `peaks` are relative symlinks into
+the source session (so audio edits affect both), MIDI files are copied, and validation fails
+cleanly if any referenced source is unresolved. Source sessions are never modified.
+
 ```python
-from toikhoi_kit.daw.ardour import ArdourSession, render_session
+from toikhoi_kit.daw.ardour import ArdourSession, copy_session, render_session
 
 session = ArdourSession("v6")             # directory with v6.ardour
 info = session.inspect()                  # name, bpm, sample_rate, tracks, markers, summary
@@ -83,7 +90,8 @@ tracks = session.tracks()
 regions = session.regions(track="Drums")
 markers = session.markers()               # user marks + section ranges
 plugins = session.plugins(track="Vocal")
-print(render_session(session, "renders/v6.wav", bits=24))  # runs ardour9-export
+new_xml = copy_session("v6", "v7")        # returns v7/v7.ardour
+print(render_session("v7", "renders/v7.wav", bits=24))  # runs ardour9-export
 ```
 
 Key facts:

@@ -1,4 +1,4 @@
-"""Ardour session inspection, automation helpers and non-interactive render."""
+"""Ardour session inspection, copy, automation helpers and non-interactive render."""
 
 from ._xml import parse_ardour_length, parse_ardour_time
 from .automation import (
@@ -8,6 +8,7 @@ from .automation import (
     parse_automation_events,
     track_automation,
 )
+from .copy import copy_session
 from .plugins import PluginInfo, list_plugins
 from .regions import RegionInfo, list_regions, region_at_time
 from .render import ALLOWED_BITS, RenderError, render_command, render_session
@@ -25,6 +26,7 @@ __all__ = [
     "automation_events_text",
     "automation_to_superclocks",
     "automation_xml_dict",
+    "copy_session",
     "get_track",
     "list_plugins",
     "list_regions",

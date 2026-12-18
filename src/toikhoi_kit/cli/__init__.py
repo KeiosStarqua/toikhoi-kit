@@ -1012,6 +1012,41 @@ def ardour_inspect(
             typer.echo(f"  marker {mk}")
 
 
+@ardour_app.command("copy")
+def ardour_copy(
+    src: Path = typer.Argument(..., exists=True, help="Source session directory or .ardour file."),
+    dst: Path = typer.Argument(..., help="New session directory (must not exist)."),
+    as_json: bool = typer.Option(False, "--json"),
+) -> None:
+    """Copy an Ardour session to a new version, sharing audio/peaks via symlinks."""
+    from ..daw.ardour import ArdourSession, copy_session
+
+    try:
+        new_file = copy_session(src, dst)
+        new_session = ArdourSession(new_file)
+    except Exception as exc:
+        _fail(f"session copy failed: {exc}")
+    if as_json:
+        _print_json(
+            {
+                "source": str(Path(src).resolve()),
+                "destination": str(new_file.parent),
+                "session_file": str(new_file),
+                "name": new_session.name,
+                "bpm": new_session.bpm,
+                "sample_rate": new_session.sample_rate,
+                "summary": new_session.inspect()["summary"],
+            }
+        )
+        return
+    summary = new_session.inspect()["summary"]
+    typer.echo(
+        f"Created {new_file} ({new_session.name}, {new_session.bpm:g} BPM, "
+        f"{summary['track_count']} tracks, {summary['region_count']} regions); "
+        f"audio and peaks shared with {Path(src).resolve()}"
+    )
+
+
 @ardour_app.command("render")
 def ardour_render(
     path: Path = typer.Argument(..., exists=True, help="Ardour session dir or .ardour file."),

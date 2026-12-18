@@ -28,7 +28,7 @@ from toikhoi_kit.mastering import lufs, normalize_loudness, limit_peak, master, 
 from toikhoi_kit.providers import (
     MusicProvider, ProviderError, JobStore, MozartProvider, LocalProvider,
 )
-from toikhoi_kit.daw.ardour import ArdourSession, render_session
+from toikhoi_kit.daw.ardour import ArdourSession, copy_session, render_session
 from toikhoi_kit.pipeline import Pipeline, Stage, run_pipeline
 from toikhoi_kit.skills import list_skills, get_skill, install_command, run_install
 ```
@@ -96,7 +96,8 @@ paths = provider.wait_and_download(job, "generated/", fmt="wav")
 # Ardour
 session = ArdourSession("v6")
 print(session.inspect())
-render_session(session, "renders/v6.wav", bits=24)
+copy_session("v6", "v7")                       # new XML + new UUID; audio/peaks symlinked
+render_session("v7", "renders/v7.wav", bits=24)
 
 # Pipeline
 results = run_pipeline("pipeline.yaml", workdir="out")

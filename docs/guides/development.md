@@ -40,10 +40,15 @@ Use `tk pipeline run pipeline.yaml --only rhythm.render --force` for targeted re
 ## Ardour
 
 - `tk daw ardour inspect <session-dir|file.ardour> [--json]` reads session XML only.
+- `tk daw ardour copy <src> <dst> [--json]` creates a new session directory (e.g. `v6` ->
+  `v7`): rewrites the new XML name, UUID and `audio-search-path`; symlinks interchange audio
+  and `peaks` to the source; copies MIDI files and `instant.xml`/`rus.xml`; refuses existing
+  destination and cleans up on validation failure. Audio is shared, so editing files in the
+  shared audio directory affects the source session too.
 - `tk daw ardour render <session> --out mix.wav [--bits 24] [--dry-run]` invokes
   `ardour9-export -b <bits> -o <out> <session-dir> <session-name>`.
-- The adapter never edits `.ardour` XML; session changes belong to project-specific Lua/XML
-  workflows.
+- The adapter never edits the source session XML; session copy writes only the new `.ardour`
+  file. Other session changes belong to project-specific Lua/XML workflows.
 
 ## Agent skills
 
