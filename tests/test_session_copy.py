@@ -130,6 +130,33 @@ def test_copy_session_creates_new_xml_and_shares_audio(tmp_path: Path) -> None:
     assert len(copied.regions()) == 1
 
 
+def test_copy_session_name_override_keeps_dir_name(tmp_path: Path) -> None:
+    src = make_session(tmp_path)
+    dst = tmp_path / "v3"
+    new_xml = copy_session(src, dst, name="loi-hua-ban-mai-v3")
+
+    assert new_xml == dst / "loi-hua-ban-mai-v3.ardour"
+    root = ET.parse(new_xml).getroot()
+    assert root.get("name") == "loi-hua-ban-mai-v3"
+    assert root.get("uuid") != "old-uuid"
+    option = root.find("Config/Option[@name='audio-search-path']")
+    assert option is not None
+    assert option.get("value") == str(
+        dst.resolve() / "interchange" / "loi-hua-ban-mai-v3" / "audiofiles"
+    )
+    audio_link = dst / "interchange" / "loi-hua-ban-mai-v3" / "audiofiles"
+    assert audio_link.is_symlink()
+    assert audio_link.resolve() == (src / "interchange" / "demo" / "audiofiles").resolve()
+    assert (dst / "loi-hua-ban-mai-v3.ardour").is_file()
+    assert not (dst / "v3.ardour").exists()
+    assert 'name="loi-hua-ban-mai-v3"' in (dst / "instant.xml").read_text(encoding="utf-8")
+    assert ArdourSession(dst).name == "loi-hua-ban-mai-v3"
+
+    with pytest.raises(ValueError, match="must match"):
+        copy_session(src, tmp_path / "v4", name="bad name")
+    assert not (tmp_path / "v4").exists()
+
+
 def test_copy_session_accepts_xml_file_and_refuses_existing_or_bad_dst(tmp_path: Path) -> None:
     src = make_session(tmp_path)
     new_xml = copy_session(src / "demo.ardour", tmp_path / "v3")
@@ -200,8 +227,26 @@ def test_cli_ardour_copy_and_json(tmp_path: Path, monkeypatch) -> None:
     result = runner.invoke(app, ["daw", "ardour", "copy", str(src), str(text_dst)])
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout)["name"] == "v6"
-    monkeypatch.setattr("toikhoi_kit.cli._stdout_is_tty", lambda: True)
+    monkeypatch.setattr("toikhoi_kit.cli.output._stdout_is_tty", lambda: True)
     text_dst2 = tmp_path / "v7"
     result = runner.invoke(app, ["daw", "ardour", "copy", str(src), str(text_dst2)])
     assert result.exit_code == 0, result.output
     assert "Created" in result.stdout and "shared with" in result.stdout
+
+    named_dst = tmp_path / "v8"
+    result = runner.invoke(
+        app,
+        [
+            "daw",
+            "ardour",
+            "copy",
+            str(src),
+            str(named_dst),
+            "--name",
+            "loi-hua-ban-mai-v8",
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["name"] == "loi-hua-ban-mai-v8"
+    assert (named_dst / "loi-hua-ban-mai-v8.ardour").is_file()

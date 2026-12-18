@@ -99,13 +99,14 @@ def _verify_copy(
         raise RuntimeError(f"unresolved sources in {dst_xml}: {preview}")
 
 
-def copy_session(src: str | Path, dst: str | Path) -> Path:
+def copy_session(src: str | Path, dst: str | Path, *, name: str | None = None) -> Path:
     """Copy an Ardour session directory to a new session directory.
 
     ``src`` may be a session directory or its ``.ardour`` file. ``dst`` must not
-    exist; its directory name becomes the new session name. Audio files and peaks
-    are shared with the source through relative symlinks; MIDI files are copied.
-    Returns the path to the new ``.ardour`` file.
+    exist; ``name`` sets the new session name (defaults to the destination
+    directory name). Audio files and peaks are shared with the source through
+    relative symlinks; MIDI files are copied. Returns the path to the new
+    ``.ardour`` file.
     """
     source = ArdourSession(src)
     src_dir = source.session_dir
@@ -128,11 +129,9 @@ def copy_session(src: str | Path, dst: str | Path) -> Path:
         raise FileExistsError(f"destination already exists: {dst_path}")
     if dst_path.name.endswith(".ardour") or not dst_path.name:
         raise ValueError("destination must be a session directory, not an .ardour file")
-    new_name = dst_path.name
+    new_name = name if name is not None else dst_path.name
     if not _SAFE_NAME.match(new_name):
-        raise ValueError(
-            f"destination session name {new_name!r} must match [A-Za-z0-9][A-Za-z0-9._-]*"
-        )
+        raise ValueError(f"session name {new_name!r} must match [A-Za-z0-9][A-Za-z0-9._-]*")
 
     source_xml = source.file.read_text(encoding="utf-8")
     dst_interchange = dst_path / "interchange" / new_name
