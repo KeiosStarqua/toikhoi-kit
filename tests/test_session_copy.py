@@ -149,6 +149,25 @@ def test_copy_session_accepts_xml_file_and_refuses_existing_or_bad_dst(tmp_path:
         copy_session(src, tmp_path / "bad name")
 
 
+def test_copy_session_finds_differently_named_xml_and_skips_empty_sources(
+    tmp_path: Path,
+) -> None:
+    src = make_session(tmp_path)
+    (src / "demo.ardour").rename(src / "song title.ardour")
+    xml_path = src / "song title.ardour"
+    xml_path.write_text(
+        xml_path.read_text(encoding="utf-8").replace(
+            "</Sources>",
+            '  <Source name="sketch.mid" type="midi" flags="Writable,Empty" id="105"/>\n  </Sources>',
+        ),
+        encoding="utf-8",
+    )
+    dst = tmp_path / "v1"
+    new_xml = copy_session(src, dst)
+    assert new_xml == dst / "v1.ardour"
+    assert (dst / "interchange" / "v1" / "midifiles" / "melody.mid").is_file()
+
+
 def test_copy_session_failure_cleans_up_destination(tmp_path: Path) -> None:
     src = make_session(tmp_path)
     (src / "interchange" / "demo" / "audiofiles" / "bass.wav").unlink()

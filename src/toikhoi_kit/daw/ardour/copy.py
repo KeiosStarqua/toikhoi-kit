@@ -85,6 +85,9 @@ def _verify_copy(
         name = source.get("name")
         if not name:
             continue
+        flags = {flag.strip() for flag in source.get("flags", "").split(",")}
+        if "Empty" in flags:
+            continue
         kind = source.get("type", "audio")
         if kind == "midi":
             if name not in midi_names:

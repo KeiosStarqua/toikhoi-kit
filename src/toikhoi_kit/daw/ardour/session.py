@@ -55,9 +55,13 @@ class ArdourSession:
         if raw_path.is_dir():
             candidate = raw_path / f"{raw_path.name}.ardour"
             if not candidate.is_file():
-                raise FileNotFoundError(
-                    f"No Ardour session file {candidate.name} in directory {raw_path}"
-                )
+                sessions = sorted(raw_path.glob("*.ardour"))
+                if len(sessions) == 1:
+                    candidate = sessions[0]
+                else:
+                    raise FileNotFoundError(
+                        f"No Ardour session file {candidate.name} in directory {raw_path}"
+                    )
             file_path = candidate
         else:
             file_path = raw_path
