@@ -59,6 +59,7 @@ tk --skills                           # print every bundled skill as Markdown
 | `tk-rhythm-samples` | Drum patterns/presets, deterministic synthesis, sample ingest/chop/registry |
 | `tk-arrangement-mix-master` | Song YAML/IR, mixing, mastering QC, cached pipeline |
 | `tk-daw-providers` | Mozart AI / local provider, Ardour session inspect/track/region/plugin/automation/render |
+| `tk-packs` | Sample packs: manifest/SQLite catalog, search, source mapping and asset resolution |
 
 ## Core commands
 

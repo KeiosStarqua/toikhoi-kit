@@ -10,6 +10,7 @@ pipeline workflows.
 - `quickstart.py` — SDK walkthrough (run from repo root with `uv run python examples/quickstart.py`).
 - `arrangement.yaml`, `song.yaml` — arrangement config samples.
 - `pipeline.yaml` — pipeline config sample.
+- `sample-pack/` — synthetic metadata-only TK Pack v1 example (`pack.toml`, collections, README).
 
 ## Local Contracts
 

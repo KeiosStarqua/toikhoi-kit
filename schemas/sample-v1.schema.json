@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://toikhoi-kit.dev/schemas/sample-v1.schema.json",
+  "title": "TK Pack Sample / Asset v1",
+  "description": "Schema for one asset (sample) entry in a TK Pack collection. Unknown top-level keys are preserved as legacy metadata; nested structured objects are strict.",
+  "type": "object",
+  "required": ["id", "name", "path", "kind"],
+  "additionalProperties": true,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "Pack-local unique asset identifier. Must not contain a colon."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$",
+      "description": "Asset file path relative to the manifest assets.root; resolved path must stay inside the pack root."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "one-shot",
+        "loop",
+        "phrase",
+        "stem",
+        "texture",
+        "fx",
+        "midi",
+        "pattern",
+        "impulse-response",
+        "preset"
+      ]
+    },
+    "instrument": {
+      "type": ["string", "null"]
+    },
+    "category": {
+      "type": ["string", "null"]
+    },
+    "description": {
+      "type": ["string", "null"]
+    },
+    "tags": {
+      "type": ["array", "null"],
+      "items": {"type": "string"}
+    },
+    "music": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "bpm": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "key": {"type": ["string", "null"]},
+        "chord": {"type": ["string", "null"]},
+        "bars": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "time_signature": {"type": ["string", "null"], "minLength": 1},
+        "root_note": {"type": ["string", "null"]},
+        "midi_note": {"type": ["integer", "null"], "minimum": 0, "maximum": 127},
+        "tuning_hz": {"type": ["number", "null"], "exclusiveMinimum": 0}
+      }
+    },
+    "audio": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "format": {"type": ["string", "null"]},
+        "codec": {"type": ["string", "null"]},
+        "sample_rate": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "channels": {"type": ["integer", "null"], "minimum": 1},
+        "bit_depth": {"type": ["integer", "null"], "minimum": 1},
+        "frames": {"type": ["integer", "null"], "minimum": 0},
+        "duration": {"type": ["number", "null"], "exclusiveMinimum": 0},
+        "peak_dbfs": {"type": ["number", "null"]},
+        "rms_dbfs": {"type": ["number", "null"]},
+        "lufs": {"type": ["number", "null"]},
+        "dc_offset": {"type": ["number", "null"]},
+        "sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[a-fA-F0-9]{64}$"
+        }
+      }
+    },
+    "loop": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": ["boolean", "null"]},
+        "start_frame": {"type": ["integer", "null"], "minimum": 0},
+        "end_frame": {"type": ["integer", "null"], "minimum": 0},
+        "crossfade_ms": {"type": ["number", "null"], "minimum": 0},
+        "seamless": {"type": ["boolean", "null"]}
+      }
+    },
+    "quality": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "type": ["string", "null"],
+          "enum": ["unknown", "raw", "processed", "verified", "rejected", null]
+        },
+        "qc_passed": {"type": ["boolean", "null"]},
+        "score": {"type": ["number", "null"]},
+        "checks": {
+          "type": ["array", "null"],
+          "items": {"type": ["string", "object"]}
+        },
+        "analysis": {
+          "type": ["object", "null"],
+          "additionalProperties": true
+        }
+      }
+    },
+    "provenance": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"type": ["string", "null"]},
+        "provider": {"type": ["string", "null"]},
+        "model": {"type": ["string", "null"]},
+        "parent_assets": {
+          "type": ["array", "null"],
+          "items": {"type": "string"}
+        },
+        "processing": {
+          "type": ["array", "null"],
+          "items": {"type": ["string", "object"]}
+        }
+      }
+    },
+    "rights": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "license": {"type": ["string", "null"]},
+        "redistribution": {"type": ["string", "null"]}
+      }
+    },
+    "reuse_notes": {
+      "type": ["string", "null"]
+    },
+    "extensions": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "description": "Namespaced, serializable extension data."
+    },
+    "source_file": {
+      "type": ["string", "null"],
+      "description": "Catalog-derived: collection file path relative to the pack root."
+    },
+    "source_pointer": {
+      "type": ["string", "null"],
+      "description": "Catalog-derived: JSON Pointer to the asset in the collection document."
+    },
+    "source_line": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "Catalog-derived: 1-based line of the asset entry in the collection source."
+    }
+  }
+}

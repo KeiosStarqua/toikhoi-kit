@@ -1,0 +1,55 @@
+schema_version: 1
+
+collection:
+  id: melodic.loops
+  name: Melodic Loops
+  description: Synthetic ambient melodic loops.
+
+defaults:
+  kind: loop
+  category: loops
+  tags: [synthetic]
+  quality:
+    status: processed
+    qc_passed: true
+  rights:
+    license: CC0-1.0
+    redistribution: allowed
+
+assets:
+  - id: ambient-guitar-loop-cmaj7-01
+    name: Ambient Guitar Loop Cmaj7 01
+    path: melodic/ambient-guitar-loop-cmaj7-01.wav
+    instrument: guitar
+    description: Clean, spacious guitar loop.
+    tags: [guitar, ambient, clean, loopable]
+    music:
+      bpm: 72
+      key: C major
+      chord: Cmaj7
+      bars: 4
+      time_signature: 4/4
+      root_note: C4
+      midi_note: 60
+      tuning_hz: 440
+    audio:
+      format: wav
+      codec: pcm_s24le
+      sample_rate: 48000
+      channels: 2
+      bit_depth: 24
+      frames: 640000
+      duration: 13.333
+    loop:
+      enabled: true
+      start_frame: 0
+      end_frame: 640000
+      crossfade_ms: 15
+      seamless: true
+    provenance:
+      type: synthetic
+      provider: toikhoi-kit
+      processing: [synthesis, reverb]
+    extensions:
+      example/render:
+        seed: 42

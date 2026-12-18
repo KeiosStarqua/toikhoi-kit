@@ -73,6 +73,7 @@ from toikhoi_kit.core import (
 | synthesis | `synthesis/*` | `adsr`, oscillators, `drum_hit`, `render_drum_pattern` |
 | samples | `samples/*` | `Sample`, `SampleRegistry`, `SlipSoundClient`/`SlipSoundConnection`, `load_connection`, `install_opencode_mcp` |
 | lyrics | `lyrics/*`, `infrastructure/*` | `LyricsArtifact`, `LyricLine`, `LyricWord`, `transcribe_audio`, `normalize_raw`, `validate_artifact`, `build_context`, exporters |
+| packs | `packs/*` | `PackManifest`, `PackMeta`, `CollectionFile`, `Asset`, `PackValidator`, `load_pack`, `PackRegistry`, `RegisteredPack`, `FreshnessMode`, `PackCompiler`, `CompileResult`, `Catalog`, `AssetResolver`, `SearchQuery`, `SearchResult`, `SearchHit`, `PackDiagnostic`, `PackValidationError`, `PackConflictError`, `PackNotFoundError`, `StaleCatalogError`, `cache_dir`, `config_dir`, `share_dir`, `redact_url`, `resolve_source`, `source_cache_dir` |
 | arrangement | `arrangement/*` | `Song`, `Section`, `load_song`, `save_song`, `diff_arrangements` |
 | mixing | `mixing/*` | `gain_stage`, `sidechain_duck`, `apply_automation`, `mix_tracks` |
 | mastering | `mastering/*` | `lufs`, `normalize_loudness`, `limit_peak`, `master`, `analyze_master` |
@@ -88,7 +89,7 @@ Layout: `app.py` (root Typer app, version/doctor), `context.py` (error mapping, 
 helpers), `options.py` (shared Annotated options), `output.py` (`CommandResult` envelope/human
 renderer), `errors.py` (`ExitCode`, `CLIError`, path checks), `aliases.py` (hidden deprecated
 commands), and `commands/<domain>.py` per CLI domain (audio, dsp, vocal + vocal_lyrics, harmony, rhythm, midi,
-sample, synth, arrangement, mix, master, daw, pipeline, skill, slip-sound). `cli/__init__.py` exposes the
+sample + sample_assets, pack, catalog, schema, synth, arrangement, mix, master, daw, pipeline, skill, slip-sound). `cli/__init__.py` exposes the
 console entry point `main` (`toikhoi_kit.cli:main`) with a no-Typer `--version` fast path and a
 lazy `app` attribute; `app.py` loads domain and alias command modules on first dispatch.
 
@@ -179,9 +180,8 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 - Module folders use `__init__.py` re-exports for their public API; keep public surfaces small
   and typed.
 - Deterministic algorithms accept/use an explicit `seed`; default seeds are fixed.
-- `cli`: follow the CLI contracts above — new command paths use the JSON envelope and exit-code
-  table; legacy aliases preserve old raw payloads/output codes until removed. Do not reintroduce
-  domain logic into CLI modules.
+- `cli`: follow the CLI contracts above for standardized domains; legacy aliases preserve old raw payloads/output codes until removed. Do not reintroduce domain logic into CLI modules. TK Pack CLI commands (`commands/pack.py`, `catalog.py`, `schema.py`, `sample_assets.py`) use the structured pack envelope and exit codes from `cli/_pack_support.py`; legacy sample registry commands keep raw `_fail` behavior.
+- `packs`: canonical source is `pack.toml`/`pack.yaml` + `collections/*.yaml`; the SQLite catalog in `cache_dir()` is disposable and rebuilt atomically. Never hand-edit `catalog.sqlite`.
 - Ardour project registry: JSON at `$XDG_CONFIG_HOME/toikhoi-kit/ardour-projects.json`
   (`~/.config/...` fallback), keyed by session XML name unless `--name` overrides; CLI session
   commands resolve existing paths first, then registered names; successful `tk daw ardour open`

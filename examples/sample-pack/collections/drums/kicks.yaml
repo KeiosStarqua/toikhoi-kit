@@ -1,0 +1,77 @@
+schema_version: 1
+
+collection:
+  id: drums.kicks
+  name: Drum One-Shots
+  description: Synthetic bedroom-pop drum one-shots.
+
+defaults:
+  kind: one-shot
+  category: drums
+  tags: [synthetic]
+  reuse_notes: Credit the pack when redistributing.
+  quality:
+    status: unknown
+  rights:
+    license: CC0-1.0
+    redistribution: allowed
+
+assets:
+  - id: soft-bedroom-kick-01
+    name: Soft Bedroom Kick 01
+    path: drums/soft-bedroom-kick-01.wav
+    instrument: drums.kick
+    description: Soft, warm synthetic kick.
+    tags: [kick, soft, warm]
+    music:
+      bpm: 90
+      key: C
+      bars: 1
+    audio:
+      format: wav
+      codec: pcm_s24le
+      sample_rate: 48000
+      channels: 1
+      bit_depth: 24
+      frames: 21600
+      duration: 0.45
+    quality:
+      status: raw
+      qc_passed: false
+      checks:
+        - name: peaks
+          passed: true
+      analysis:
+        tool: tk
+    provenance:
+      type: synthetic
+      provider: toikhoi-kit
+      processing: [synthesis, envelope]
+    reuse_notes: null
+    extensions:
+      example/notes:
+        level: demo
+
+  - id: tight-bedroom-snare-01
+    name: Tight Bedroom Snare 01
+    path: drums/tight-bedroom-snare-01.wav
+    instrument: drums.snare
+    tags: [snare, tight, dry]
+    music:
+      bpm: 90
+      bars: 1
+    audio:
+      format: wav
+      codec: pcm_s24le
+      sample_rate: 48000
+      channels: 1
+      bit_depth: 24
+      frames: 17280
+      duration: 0.36
+    quality:
+      status: raw
+      qc_passed: false
+    provenance:
+      type: synthetic
+      provider: toikhoi-kit
+      processing: [synthesis, transient]

@@ -1,0 +1,25 @@
+schema_version = 1
+
+[pack]
+id = "example/sample-pack"
+name = "Example Sample Pack"
+version = "1.0.0"
+description = "Synthetic metadata-only example pack for TK Pack System v1.0."
+authors = ["Example Author"]
+license = "CC0-1.0"
+visibility = "public"
+keywords = ["example", "synthetic", "metadata-only"]
+
+[compatibility]
+kit = ">=0.1"
+
+[collections]
+include = ["collections/**/*.yaml", "collections/**/*.yml"]
+exclude = ["collections/**/_*.yaml"]
+
+[assets]
+root = "assets"
+
+[build]
+strict = true
+verify_hashes = false

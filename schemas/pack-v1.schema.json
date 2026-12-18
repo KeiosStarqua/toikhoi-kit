@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://toikhoi-kit.dev/schemas/pack-v1.schema.json",
+  "title": "TK Pack Manifest v1",
+  "description": "Schema for pack.toml / pack.yaml / pack.yml (TK Pack System v1.0). Unknown manifest and package metadata keys are rejected.",
+  "type": "object",
+  "required": ["schema_version", "pack", "collections"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "description": "Pack format version. Must be 1 for TK Pack System v1.0."
+    },
+    "pack": {
+      "type": "object",
+      "required": ["id", "name", "version", "license"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$",
+          "description": "Stable pack identifier: lowercase namespace/pack-name. Must not contain a colon."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {"type": "string"}
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["public", "private"],
+          "default": "private"
+        },
+        "keywords": {
+          "type": "array",
+          "items": {"type": "string"}
+        }
+      }
+    },
+    "compatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kit": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional toikhoi-kit version specifier."
+        }
+      }
+    },
+    "collections": {
+      "type": "object",
+      "required": ["include"],
+      "additionalProperties": false,
+      "properties": {
+        "include": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "description": "Glob patterns, relative to the pack root, that discover collection files under collections/."
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+          },
+          "default": []
+        }
+      }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$",
+          "default": ".",
+          "description": "Relative directory inside the pack root under which asset paths resolve. Defaults to the pack root."
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strict": {
+          "type": "boolean",
+          "default": true
+        },
+        "verify_hashes": {
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Optional namespaced, serializable extension data."
+    }
+  }
+}

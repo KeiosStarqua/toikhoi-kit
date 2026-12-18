@@ -56,6 +56,39 @@ tk arrangement inspect arrangement.yaml
 tk arrangement validate arrangement.yaml
 tk arrangement diff old.yaml new.yaml
 tk arrangement build arrangement.yaml -o arrangement.ir.json
+
+# TK Pack System v1 (manifest-first packs, disposable SQLite catalog)
+tk pack init my-pack
+tk pack validate ./my-pack
+tk pack add ./my-pack
+tk pack build --all
+tk pack list
+tk pack info example/sample-pack
+tk pack status
+tk pack doctor
+tk pack scan ./my-pack
+tk pack index ./my-pack            # dry-run plan; add --write to update source YAML
+tk pack migrate --from library/samples/registry.json --output my-pack --format yaml --dry-run
+tk catalog info
+tk catalog stats
+tk catalog path
+tk catalog verify
+tk catalog rebuild
+tk catalog clean
+tk catalog doctor
+tk sample search "soft kick" --kind one-shot --bpm 90 --bpm-tolerance 4 --limit 5 --json
+tk sample list --pack-id example/sample-pack --limit 10
+tk sample info example/sample-pack:soft-bedroom-kick-01
+tk sample source example/sample-pack:soft-bedroom-kick-01
+tk sample path example/sample-pack:soft-bedroom-kick-01
+tk sample fetch example/sample-pack:soft-bedroom-kick-01 --out ./fetched
+tk sample export example/sample-pack:soft-bedroom-kick-01 --output ./export/kick.json
+tk sample verify example/sample-pack:soft-bedroom-kick-01
+tk sample recommend --bpm 90 --key "C major" --limit 5
+tk schema list
+tk schema show sample
+tk schema export pack --format json --out pack.schema.json
+tk schema validate ./my-pack/pack.toml
 tk mix gain-stage kick.wav bass.wav
 tk mix render kick.wav bass.wav -o mix.wav
 tk mix sidechain bass.wav --trigger kick.wav -o bass_ducked.wav --depth-db -6
@@ -99,6 +132,16 @@ execution error, `2` bad arguments, `3` resource not found, `4` validation/quali
 `sample ingest|validate`, `vocal phrases|pitch|intensity`, `dsp spectrogram`) remain as
 deprecated aliases during migration. Commands never overwrite their source audio in place.
 
+TK Pack System v1 is manifest-first: `pack.toml` (or `pack.yaml`/`pack.yml`) and
+`collections/*.yaml` are the canonical source of truth; the SQLite catalog at
+`$TOIKHOI_KIT_CACHE_DIR/catalog.sqlite` (default `~/.cache/toikhoi-kit/catalog.sqlite`) is a
+disposable compiled cache with FTS5. Never edit the catalog directly — edit source and run
+`tk pack validate` / `tk pack build` (or `tk catalog rebuild`). Packs are registered in
+`$TOIKHOI_KIT_CONFIG_DIR/packs.toml`. Search JSON uses the schema-versioned envelope with
+`uid`, `match_reasons`, availability, and source navigation; errors use a JSON envelope on
+stderr with documented exit codes. Legacy `--registry library/samples/registry.json` sample
+commands and `SampleRegistry` remain supported.
+
 ## Modules
 
 | Module | Responsibility |
@@ -113,6 +156,8 @@ deprecated aliases during migration. Commands never overwrite their source audio
 | `rhythm` | `DrumPattern`, deterministic humanize, MIDI export, render, YAML preset library |
 | `synthesis` | ADSR, oscillators, drum one-shots, deterministic pattern rendering |
 | `samples` | Ingest, analyze, chop (bars/equal/transients), validate, JSON `SampleRegistry`, Slip Sound MCP client + OpenCode MCP install |
+| `packs` | TK Pack v1: `PackManifest`, `PackValidator`, `load_pack`, `PackRegistry`, `PackCompiler`, `Catalog`, `SearchQuery`/`SearchResult`, `AssetResolver` |
+| `schema` | JSON schemas under `schemas/` (`pack`, `collection`, `sample`/`asset`) served by `tk schema` |
 | `arrangement` | `Song`/`Section` → DAW-agnostic `ArrangementIR`, YAML, validation, diff |
 | `mixing` | Gain staging, sidechain ducking, gain automation, track mixdown |
 | `mastering` | LUFS, true peak, peak limiting, loudness normalization, QC report |

@@ -34,6 +34,13 @@ from toikhoi_kit.lyrics import (
 from toikhoi_kit.samples.slip_sound import (
     SlipSoundClient, SlipSoundConnection, install_opencode_mcp,
 )
+from toikhoi_kit.packs import (
+    Asset, AssetResolver, Catalog, CollectionFile, CompileResult, PackCompiler,
+    PackConflictError, PackDiagnostic, PackManifest, PackNotFoundError, PackRegistry,
+    PackValidationError, PackValidator, RegisteredPack, SearchHit, SearchQuery,
+    SearchResult, StaleCatalogError, ValidationResult, load_pack,
+)
+)
 from toikhoi_kit.arrangement import Song, Section, load_song, save_song, diff_arrangements
 from toikhoi_kit.mixing import gain_stage, sidechain_duck, apply_automation, mix_tracks
 from toikhoi_kit.mastering import lufs, normalize_loudness, limit_peak, master, analyze_master
@@ -47,8 +54,8 @@ from toikhoi_kit.skills import list_skills, get_skill, install_command, run_inst
 
 ## Agent skills
 
-`tk --skills` prints the bundled Markdown skills. `tk skill list|show <name>` inspects
-them; `tk skill install` installs them into the current project via `bunx skills add`
+`tk --skills` prints the bundled Markdown skills (including `tk-packs` for the TK Pack System).
+`tk skill list|show <name>` inspects them; `tk skill install` installs them into the current project via `bunx skills add`
 (preferred) or `npx skills add`, copying to `.agents/skills/<name>/SKILL.md` and writing
 `skills-lock.json`. `--skill`, `--agent`, `--force`, `--runtime`, `--cwd`, `--dry-run`, and
 `--json` are supported. From Python, use `toikhoi_kit.skills.install_command()` or
@@ -126,6 +133,40 @@ tk vocal lyrics auth logout [--all]             # forget session + remove stored
 Priority: `AUDIOSHAKE_API_KEY` env > stored key in `$XDG_CONFIG_HOME/toikhoi-kit/credentials.json`
 (owner-only permissions; override path with `TOIKHOI_KIT_CREDENTIALS`) > SDK cached login session.
 Secrets are never stored in the SQLite cache.
+
+## Packs, catalog and schemas
+
+The `tk` CLI exposes four TK Pack System v1 groups:
+
+- `tk pack` — `init`, `validate`, `add`, `remove`, `list`, `info`, `path`, `enable`/`disable`,
+  `build`, `sync`, `status`, `doctor`, `scan`, `index`, `migrate`.
+- `tk catalog` — `info`, `stats`, `path`, `verify`, `rebuild`, `clean`, `doctor`.
+- `tk schema` — `list`, `show`, `export`, `validate` for `schemas/*.schema.json` (`pack`,
+  `collection`, `sample`; alias `asset`).
+- `tk sample` — `search`, `list`, `info`, `source`, `path`, `fetch`, `export`, `verify`, `play`,
+  `analyze`, `qc`, `recommend` operate on the compiled catalog by UID; legacy `ingest`,
+  `analyze`, `chop`, `validate`, and `search --registry` still use `SampleRegistry`.
+
+`pack.toml`/`pack.yaml` and `collections/*.yaml` are canonical; `catalog.sqlite` is disposable
+and rebuilt atomically. Search results carry `uid` (`pack-id:asset-id`), source navigation
+(`source_file`, `source_pointer`, `source_line`), availability, and `match_reasons`. Packs are
+untrusted data and never executed.
+
+```python
+from toikhoi_kit.packs import (
+    AssetResolver, Catalog, PackCompiler, PackManifest, PackRegistry,
+    PackValidator, SearchQuery, load_pack,
+)
+
+loaded = load_pack("./my-pack")
+manifest: PackManifest = loaded.manifest
+registry = PackRegistry()
+registry.add("./my-pack")
+result = PackCompiler().compile(registry)
+catalog = Catalog(registry=registry)
+page = catalog.search(SearchQuery(text="kick", kind="one-shot", limit=5))
+path = AssetResolver(catalog).path("acme/demo:kick-01")
+```
 
 ## Examples
 

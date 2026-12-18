@@ -160,4 +160,4 @@ Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) 
 - [`docs/AGENTS.md`](docs/AGENTS.md) — architecture, API, algorithm and development documentation rules.
 - [`examples/AGENTS.md`](examples/AGENTS.md) — runnable usage examples and sample configs.
 
-Root owns `benchmarks/`, `pyproject.toml`, `justfile`, `README.md`, `.github/` and this DOX rail.
+Root owns `benchmarks/`, `schemas/`, `pyproject.toml`, `justfile`, `README.md`, `.github/` and this DOX rail.
