@@ -12,7 +12,10 @@ if TYPE_CHECKING:
 
 
 def _preset_dir() -> Path:
-    # src/toikhoi_kit/rhythm/presets.py -> repository root
+    # Installed wheel ships presets under toikhoi_kit/presets; checkouts keep them at repo root.
+    package_presets = Path(__file__).resolve().parents[1] / "presets" / "drums"
+    if package_presets.is_dir():
+        return package_presets
     root = Path(__file__).resolve().parents[3] / "presets" / "drums"
     if root.is_dir():
         return root

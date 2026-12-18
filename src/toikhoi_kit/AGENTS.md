@@ -215,7 +215,9 @@ selected config, the pipeline seed and upstream stage keys; manifests live in
 ## Work Guidance
 
 - Module folders use `__init__.py` re-exports for their public API; keep public surfaces small
-  and typed.
+  and typed. Ship `py.typed`; `hatchling` force-includes `presets/` and `schemas/` under
+  `toikhoi_kit/` in the wheel, and runtime loaders check package data first with repo-root
+  fallback for checkouts.
 - Deterministic algorithms accept/use an explicit `seed`; default seeds are fixed.
 - `cli`: follow the CLI contracts above for standardized domains; legacy aliases preserve old raw payloads/output codes until removed. Do not reintroduce domain logic into CLI modules. TK Pack CLI commands (`commands/pack.py`, `catalog.py`, `schema.py`, `sample_assets.py`) use the structured pack envelope and exit codes from `cli/_pack_support.py`; legacy sample registry commands keep raw `_fail` behavior.
 - `packs`: canonical source is `pack.toml`/`pack.yaml` + `collections/*.yaml`; the SQLite catalog in `cache_dir()` is disposable and rebuilt atomically. Never hand-edit `catalog.sqlite`.

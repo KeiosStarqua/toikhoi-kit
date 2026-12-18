@@ -39,6 +39,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/toikhoi_kit"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"presets" = "toikhoi_kit/presets"
+"schemas" = "toikhoi_kit/schemas"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

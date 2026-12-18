@@ -56,6 +56,10 @@ _SCHEMA_ORDER = ("pack", "collection", "sample")
 
 
 def _schemas_dir() -> Path:
+    # Installed wheel ships schemas under toikhoi_kit/schemas; checkouts keep them at repo root.
+    package_schemas = Path(__file__).resolve().parents[2] / "schemas"
+    if package_schemas.is_dir():
+        return package_schemas
     repo_schemas = Path(__file__).resolve().parents[4] / "schemas"
     if repo_schemas.is_dir():
         return repo_schemas

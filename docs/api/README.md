@@ -40,7 +40,6 @@ from toikhoi_kit.packs import (
     PackValidationError, PackValidator, RegisteredPack, SearchHit, SearchQuery,
     SearchResult, StaleCatalogError, ValidationResult, load_pack,
 )
-)
 from toikhoi_kit.arrangement import Song, Section, load_song, save_song, diff_arrangements
 from toikhoi_kit.mixing import gain_stage, sidechain_duck, apply_automation, mix_tracks
 from toikhoi_kit.mastering import lufs, normalize_loudness, limit_peak, master, analyze_master
