@@ -107,6 +107,10 @@ P1-P4 only: onset detection, grid phase, drift diagnosis and report (no audio co
 - AudioShake `alignment`/`transcription` raw JSON is preserved as `provider.raw.json`; the
   normalizer accepts common `results.<model>`, `lines`/`segments` and `words`/`tokens` shapes and
   stores integer milliseconds. Missing provider timestamps remain `None` (reported by validation).
+- Local ACE-Step Transcriber (`local`/`acestep-transcriber`) returns Markdown (`# Languages`,
+  `# Lyrics`, section tags) without timestamps. The provider keeps the raw Markdown under
+  `provider.raw.json.raw_output`, parses lyric/section lines as untimed lines, and uses the
+  model-reported language when `--language auto`.
 - Cache key is SHA-256 of audio bytes + provider + model + language + schema version; job
   reservation uses a SQLite `BEGIN IMMEDIATE` transaction. Active remote tasks are resumed by
   stored `remote_task_id`; ambiguous submissions become `submission_unknown` and are not retried

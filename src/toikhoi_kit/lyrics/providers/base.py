@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ..errors import LyricsValidationError
 
@@ -62,10 +63,14 @@ class LyricsProvider(ABC):
         """Release client resources if any."""
 
 
-def get_provider(name: str = "audioshake") -> LyricsProvider:
+def get_provider(name: str = "audioshake", **options: Any) -> LyricsProvider:
     """Build a provider by id; keeps heavy SDK imports out of package import."""
     if name == "audioshake":
         from .audioshake import AudioShakeProvider
 
         return AudioShakeProvider()
-    raise LyricsValidationError(f"unknown lyrics provider {name!r} (use audioshake)")
+    if name == "local":
+        from .local import LocalProvider
+
+        return LocalProvider(**options)
+    raise LyricsValidationError(f"unknown lyrics provider {name!r} (use audioshake or local)")

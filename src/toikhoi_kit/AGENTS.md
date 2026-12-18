@@ -144,8 +144,18 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
 ### Lyrics engine (`lyrics/`, `cli/commands/vocal_lyrics.py`)
 
 - `tk vocal lyrics` exposes the MVP commands `transcribe`, `show`, `words`, `lines`, `context`,
-  plus `auth login | set-key | whoami | logout`. Query commands read the SQLite cache/artifact
-  only and never call AudioShake.
+  plus `auth login | set-key | whoami | logout`. `tk vocal transcribe` is the top-level alias for
+  `vocal lyrics transcribe`. Query commands read the SQLite cache/artifact only and never call a
+  provider.
+- Lyrics providers are `audioshake` (default; models `alignment` / `transcription`) and `local`
+  (default model `acestep-transcriber`, alias for HF repo `ACE-Music/acestep-transcriber`). Use
+  `--device auto|cpu|cuda|cuda:0` and `--compute-type auto|bfloat16|float16|float32` for local
+  runs. The local provider runs inference synchronously inside `create_task`, persists raw JSON
+  under `<storage>/.local-tasks/`, lazy-imports `torch`/`transformers` only at inference time,
+  and parses ACE-Step's Markdown (`# Languages`, `# Lyrics`, section tags) into raw line records.
+  ACE-Step output has no timestamps; missing timestamps stay `None`. `torch`/`transformers` are
+  not base dependencies yet, so missing imports surface as a `LyricsProviderError` with install
+  guidance.
 - AudioShake credential precedence: explicit key > `AUDIOSHAKE_API_KEY` > Kit stored key in
   `$XDG_CONFIG_HOME/toikhoi-kit/credentials.json` (`--credentials` env
   `TOIKHOI_KIT_CREDENTIALS` override, mode 600) > SDK cached login session
@@ -155,11 +165,12 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   Secrets are never stored in SQLite.
 - AudioShake is used through the official `audioshake` SDK, imported lazily inside the provider
   adapter (`lyrics/providers/audioshake.py`). Keep `audioshake` out of CLI startup imports.
-- `tk vocal lyrics transcribe` defaults to model `alignment` (`transcription` optional), caches by
-  audio SHA-256 + provider/model/language, persists `remote_asset_id` / `remote_task_id`
-  immediately, and resumes an active remote task instead of resubmitting. A submission whose
-  outcome is unknown is stored as `submission_unknown` and never retried automatically (`--force`
-  is the explicit opt-in). Never store API keys in SQLite.
+- `tk vocal lyrics transcribe` defaults to AudioShake model `alignment` (`transcription`
+  optional), caches by audio SHA-256 + provider/model/language, persists `remote_asset_id` /
+  `remote_task_id` immediately, and resumes an active remote task instead of resubmitting. A
+  submission whose outcome is unknown is stored as `submission_unknown` and never retried
+  automatically (`--force` is the explicit opt-in). Never store API keys in SQLite. Local
+  inference uses the same cache key with provider `local` and model `acestep-transcriber`.
 - Managed artefacts live under `$XDG_DATA_HOME/toikhoi-kit/lyrics/<job_id>/` (or `--output`):
   `manifest.json`, `provider.raw.json`, `lyrics.json`, `lyrics.txt`, `lyrics.lrc`, `lyrics.srt`.
   Internal timestamps are integer milliseconds; missing provider timestamps stay `None`, never

@@ -27,19 +27,36 @@ from .providers import LyricsProvider, ProviderTaskState, get_provider
 from .repository import LyricsRepository
 
 SUPPORTED_MODELS = ("alignment", "transcription")
+DEFAULT_MODELS = {"audioshake": "alignment", "local": "acestep-transcriber"}
+PROVIDER_MODELS = {"audioshake": SUPPORTED_MODELS}
+
+
+def _resolve_model(provider_id: str, model: str | None) -> str:
+    resolved = (model or "").strip() or DEFAULT_MODELS.get(provider_id, "")
+    if not resolved:
+        raise LyricsValidationError(f"model is required for lyrics provider {provider_id!r}")
+    allowed = PROVIDER_MODELS.get(provider_id)
+    if allowed is not None and resolved not in allowed:
+        raise LyricsValidationError(
+            f"unsupported lyrics model {resolved!r} for provider {provider_id!r} "
+            f"(use {' or '.join(allowed)})"
+        )
+    return resolved
 
 
 def transcribe_audio(
     audio_path: str | Path,
     *,
     provider_name: str = "audioshake",
-    model: str = "alignment",
+    model: str | None = None,
     language: str = "auto",
     wait: bool = True,
     force: bool = False,
     output_dir: str | Path | None = None,
     timeout: float = 600.0,
     poll_interval: float = 5.0,
+    device: str | None = None,
+    compute_type: str | None = None,
     db_path: str | Path | None = None,
     provider: LyricsProvider | None = None,
 ) -> dict[str, Any]:
@@ -47,18 +64,23 @@ def transcribe_audio(
     audio = Path(audio_path)
     if not audio.is_file():
         raise LyricsNotFoundError(f"audio file not found: {audio}")
-    if model not in SUPPORTED_MODELS:
-        raise LyricsValidationError(
-            f"unsupported lyrics model {model!r} (use {' or '.join(SUPPORTED_MODELS)})"
-        )
     if timeout <= 0:
         raise LyricsValidationError("--timeout must be positive")
     if poll_interval <= 0:
         raise LyricsValidationError("--poll-interval must be positive")
     language = (language or "auto").strip().lower() or "auto"
     audio_hash = hash_audio(audio)
-    prov = provider if provider is not None else get_provider(provider_name)
+    if provider is None:
+        options = {
+            key: value
+            for key, value in (("device", device), ("compute_type", compute_type))
+            if value is not None
+        }
+        prov = get_provider(provider_name, **options) if options else get_provider(provider_name)
+    else:
+        prov = provider
     provider_id = prov.name or provider_name
+    model = _resolve_model(provider_id, model)
     repo = LyricsRepository(Path(db_path) if db_path is not None else default_db_path())
     started_existing = False
     try:
@@ -452,6 +474,8 @@ def context_for_audio(
 
 
 __all__ = [
+    "DEFAULT_MODELS",
+    "PROVIDER_MODELS",
     "SUPPORTED_MODELS",
     "context_for_audio",
     "lines_for_audio",

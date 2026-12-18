@@ -43,6 +43,10 @@ def normalize_raw(
         ends = [line.end_ms for line in numbered if line.end_ms is not None]
         if ends:
             duration_ms = max(ends)
+    if not language or language == "auto":
+        detected = _extract_language(raw)
+        if detected:
+            language = detected
     return LyricsArtifact(
         provider=provider,
         model=model,
@@ -50,6 +54,21 @@ def normalize_raw(
         duration_ms=duration_ms,
         lines=numbered,
     )
+
+
+def _extract_language(raw: Any) -> str | None:
+    if not isinstance(raw, Mapping):
+        return None
+    value = raw.get("language")
+    if isinstance(value, str) and value.strip():
+        return value.strip().lower()
+    results = raw.get("results")
+    if isinstance(results, Mapping):
+        for nested in results.values():
+            found = _extract_language(nested)
+            if found:
+                return found
+    return None
 
 
 def _unwrap(raw: Any) -> Any:

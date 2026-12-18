@@ -9,7 +9,17 @@ import typer
 
 from ..context import run_command
 from ..errors import CLIError, ExitCode, require_path
-from ..options import BpmOption, InputFile, JsonFlag, KeyOption, OutputFormat
+from ..options import (
+    BpmOption,
+    ComputeTypeOption,
+    DeviceOption,
+    ForceOption,
+    InputFile,
+    JsonFlag,
+    KeyOption,
+    OutputFormat,
+    WaitFlag,
+)
 from ..output import CommandResult
 from .vocal_lyrics import lyrics_app
 
@@ -182,6 +192,64 @@ def vocal_detect_silence_impl(
         for i, r in enumerate(data, 1)
     ]
     return CommandResult(data=data, human=human)
+
+
+@vocal_app.command("transcribe")
+def vocal_transcribe(
+    path: InputFile,
+    provider: Annotated[
+        str, typer.Option("--provider", help="Transcription provider: audioshake or local.")
+    ] = "audioshake",
+    model: Annotated[
+        str | None,
+        typer.Option(
+            "--model",
+            help="Provider model (AudioShake: alignment|transcription; "
+            "local: default acestep-transcriber).",
+        ),
+    ] = None,
+    language: Annotated[str, typer.Option("--language", help="ISO 639-1 code, or auto.")] = "auto",
+    wait: WaitFlag = True,
+    force: ForceOption = False,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Output directory (default: managed storage)."),
+    ] = None,
+    timeout: Annotated[float, typer.Option("--timeout", help="Max wait time in seconds.")] = 600.0,
+    poll_interval: Annotated[
+        float, typer.Option("--poll-interval", help="Seconds between status checks.")
+    ] = 5.0,
+    device: DeviceOption = None,
+    compute_type: ComputeTypeOption = None,
+    db: Annotated[
+        Path | None,
+        typer.Option("--db", help="Lyrics SQLite cache path (default: XDG data dir)."),
+    ] = None,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Transcribe lyrics (or align) via AudioShake or a local model."""
+    from .vocal_lyrics import vocal_lyrics_transcribe_impl
+
+    run_command(
+        "vocal transcribe",
+        lambda: vocal_lyrics_transcribe_impl(
+            path,
+            provider=provider,
+            model=model,
+            language=language,
+            wait=wait,
+            force=force,
+            output=output,
+            timeout=timeout,
+            poll_interval=poll_interval,
+            device=device,
+            compute_type=compute_type,
+            db=db,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
 
 
 @vocal_app.command("analyze")

@@ -91,6 +91,16 @@ ModelOption = Annotated[
     str | None,
     typer.Option("--model", help="Provider model id."),
 ]
+DeviceOption = Annotated[
+    str | None,
+    typer.Option("--device", help="Local inference device: auto, cpu, cuda or cuda:0."),
+]
+ComputeTypeOption = Annotated[
+    str | None,
+    typer.Option(
+        "--compute-type", help="Local inference precision: auto, bfloat16, float16 or float32."
+    ),
+]
 WaitFlag = Annotated[
     bool,
     typer.Option("--wait/--no-wait", help="Wait for asynchronous job completion."),

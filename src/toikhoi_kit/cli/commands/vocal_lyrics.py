@@ -10,12 +10,12 @@ import typer
 
 from ..context import run_command
 from ..errors import CLIError, ExitCode
-from ..options import ForceOption, JsonFlag, OutputFormat, WaitFlag
+from ..options import ComputeTypeOption, DeviceOption, ForceOption, JsonFlag, OutputFormat, WaitFlag
 from ..output import CommandResult
 
 lyrics_app = typer.Typer(
     no_args_is_help=True,
-    help="Lyrics transcription (AudioShake), cached SQLite artifacts and arrangement context.",
+    help="Lyrics transcription (AudioShake or local ACE-Step), cached SQLite artifacts and context.",
 )
 auth_app = typer.Typer(
     no_args_is_help=True,
@@ -102,13 +102,15 @@ def vocal_lyrics_transcribe_impl(
     path: Path,
     *,
     provider: str = "audioshake",
-    model: str = "alignment",
+    model: str | None = None,
     language: str = "auto",
     wait: bool = True,
     force: bool = False,
     output: Path | None = None,
     timeout: float = 600.0,
     poll_interval: float = 5.0,
+    device: str | None = None,
+    compute_type: str | None = None,
     db: Path | None = None,
 ) -> CommandResult:
     from ...lyrics.service import transcribe_audio
@@ -124,6 +126,8 @@ def vocal_lyrics_transcribe_impl(
             output_dir=output,
             timeout=timeout,
             poll_interval=poll_interval,
+            device=device,
+            compute_type=compute_type,
             db_path=db,
         )
     )
@@ -432,12 +436,16 @@ def vocal_lyrics_auth_logout(
 def vocal_lyrics_transcribe(
     path: AudioArg,
     provider: Annotated[
-        str, typer.Option("--provider", help="Transcription provider (audioshake).")
+        str, typer.Option("--provider", help="Transcription provider: audioshake or local.")
     ] = "audioshake",
     model: Annotated[
-        str,
-        typer.Option("--model", help="AudioShake model: alignment (default) or transcription."),
-    ] = "alignment",
+        str | None,
+        typer.Option(
+            "--model",
+            help="Provider model (AudioShake: alignment|transcription; "
+            "local: default acestep-transcriber).",
+        ),
+    ] = None,
     language: Annotated[str, typer.Option("--language", help="ISO 639-1 code, or auto.")] = "auto",
     wait: WaitFlag = True,
     force: ForceOption = False,
@@ -449,11 +457,13 @@ def vocal_lyrics_transcribe(
     poll_interval: Annotated[
         float, typer.Option("--poll-interval", help="Seconds between status checks.")
     ] = 5.0,
+    device: DeviceOption = None,
+    compute_type: ComputeTypeOption = None,
     db: DbOption = None,
     fmt: OutputFormat = None,
     as_json: JsonFlag = False,
 ) -> None:
-    """Transcribe/align a vocal via AudioShake; cached by audio SHA-256."""
+    """Transcribe/align a vocal via AudioShake or local ACE-Step; cached by audio SHA-256."""
     run_command(
         "vocal lyrics transcribe",
         lambda: vocal_lyrics_transcribe_impl(
@@ -466,6 +476,8 @@ def vocal_lyrics_transcribe(
             output=output,
             timeout=timeout,
             poll_interval=poll_interval,
+            device=device,
+            compute_type=compute_type,
             db=db,
         ),
         fmt=fmt,

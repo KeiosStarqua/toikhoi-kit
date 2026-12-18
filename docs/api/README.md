@@ -99,13 +99,15 @@ with SlipSoundClient.connect() as client:
 
 ## Vocal lyrics
 
-`tk vocal lyrics transcribe <vocal>` sends the vocal to AudioShake (model `alignment` by default,
-or `transcription`), caches the result by audio SHA-256 + provider/model/language in SQLite, and
-writes `manifest.json`, `provider.raw.json`, `lyrics.json`, `lyrics.txt`, `lyrics.lrc` and
-`lyrics.srt` under managed storage (`--output` overrides the directory). Query commands never call
-the API:
+`tk vocal lyrics transcribe <vocal>` (or the alias `tk vocal transcribe <vocal>`) sends the vocal
+to AudioShake (model `alignment` by default, or `transcription`), caches the result by audio
+SHA-256 + provider/model/language in SQLite, and writes `manifest.json`, `provider.raw.json`,
+`lyrics.json`, `lyrics.txt`, `lyrics.lrc` and `lyrics.srt` under managed storage (`--output`
+overrides the directory). Query commands never call the provider:
 
 ```sh
+tk vocal transcribe vocal.wav --provider local --model acestep-transcriber \
+  --device cuda --language vi --json
 tk vocal lyrics transcribe vocal.wav --language en --json
 tk vocal lyrics transcribe vocal.wav --no-wait --json   # persist task; rerun to resume
 tk vocal lyrics show vocal.wav [--from 30s --to 60s] [--bars 8:16 --bpm 134]
@@ -114,6 +116,12 @@ tk vocal lyrics lines vocal.wav [--bars 8:16 --bpm 134]
 tk vocal lyrics context vocal.wav --bpm 134 --profile arrangement \
   --include lines,phrases,gaps,sections,statistics --json
 ```
+
+The `local` provider runs ACE-Step Transcriber (`ACE-Music/acestep-transcriber`, 11B Qwen2.5-Omni
+architecture) in-process; it needs optional `torch` and `transformers>=4.53` installed and returns
+untimed lyric/section lines (the model output contains no timestamps). Local flags:
+`--device auto|cpu|cuda|cuda:0`, `--compute-type auto|bfloat16|float16|float32`. Inference is
+synchronous (it finishes before `transcribe` returns, including with `--no-wait`).
 
 `context` profiles: `text` (lyrics), `arrangement` (lines, phrases, gaps, sections, statistics),
 `alignment` (lines, words), `full` (everything). `--from/--to` accept `ms`, `s`, `m`, `h`; `--bars`
