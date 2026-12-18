@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from numbers import Integral
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 
@@ -30,10 +31,10 @@ def _normalize_steps(steps: int | Iterable[int] | None, max_steps: int) -> list[
     if isinstance(steps, (str, bytes)):
         raise ValueError("steps must be an integer or an iterable of integers")  # noqa: TRY004
     if isinstance(steps, Integral) and not isinstance(steps, bool):
-        values = [steps]
+        values = [int(steps)]
     else:
         try:
-            values = list(steps)
+            values = list(cast(Iterable[int], steps))
         except TypeError as exc:
             raise ValueError("steps must be an integer or an iterable of integers") from exc
     out: list[int] = []
@@ -56,6 +57,12 @@ class DrumPattern:
     Setter methods mutate and return ``self``; :meth:`humanize` returns a new
     pattern with deterministic per-event timing/velocity variation.
     """
+
+    bpm: float
+    bars: int
+    steps_per_bar: int
+    beats_per_bar: int
+    seed: int
 
     def __init__(
         self,

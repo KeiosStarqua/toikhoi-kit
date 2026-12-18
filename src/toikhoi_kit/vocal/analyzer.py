@@ -30,7 +30,7 @@ from .models import (
     VocalReport,
 )
 
-Source = str | Path | AudioBuffer
+type Source = str | Path | AudioBuffer
 
 
 def _align_float(values: np.ndarray, n: int) -> np.ndarray:

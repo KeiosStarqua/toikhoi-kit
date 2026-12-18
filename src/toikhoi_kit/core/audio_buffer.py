@@ -275,9 +275,11 @@ def mix_buffers(
     frames = max(b.frames for b in items)
     out = np.zeros((channels, frames), dtype=np.float32)
     for buf, gain in zip(items, gains):
-        b = buf if buf.sample_rate == sr else buf.resample(sr)
-        b = b.data * float(10.0 ** (gain / 20.0))
-        if b.shape[0] < channels:
-            b = np.vstack([b, np.zeros((channels - b.shape[0], b.shape[1]), dtype=np.float32)])
-        out[:, : b.shape[1]] += b[:channels]
+        processed = buf if buf.sample_rate == sr else buf.resample(sr)
+        data = processed.data * float(10.0 ** (gain / 20.0))
+        if data.shape[0] < channels:
+            data = np.vstack(
+                [data, np.zeros((channels - data.shape[0], data.shape[1]), dtype=np.float32)]
+            )
+        out[:, : data.shape[1]] += data[:channels]
     return AudioBuffer(out, sr)

@@ -13,7 +13,7 @@ from ._xml import parse_ardour_time
 if TYPE_CHECKING:
     from .session import ArdourSession
 
-PointLike = AutomationPoint | tuple[float, float]
+type PointLike = AutomationPoint | tuple[float, float]
 
 
 def parse_automation_events(
