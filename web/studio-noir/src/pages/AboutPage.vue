@@ -2,13 +2,31 @@
 import { computed } from "vue";
 import { ArrowUpRight, ExternalLink } from "lucide-vue-next";
 import Cover from "../components/Cover.vue";
-import { releases } from "../data";
+import { brandName, releases, site } from "../data";
 import { hrefFor } from "../lib/route";
 
 const release = computed(() => releases[0]);
 const totalVersions = computed(() => releases.reduce((sum, item) => sum + item.versions.length, 0));
 const totalNotes = computed(() => releases.reduce((sum, item) => sum + item.notes.length, 0));
 const featured = computed(() => (release.value ? release.value : null));
+const tagline = computed(() => site.subtitle || featured.value?.subtitle || "A journey through sound.");
+const bio = computed(
+  () =>
+    site.about ||
+    (featured.value
+      ? `${featured.value.artist} xây dựng âm nhạc như một quá trình có thể quan sát được: từng phiên bản của một bài hát được lưu lại, so sánh và kể lại câu chuyện của nó. ${brandName} là nơi để nghe hành trình đó — không chỉ nghe bản cuối cùng.`
+      : ""),
+);
+const aboutNote = computed(
+  () =>
+    site.aboutNote ||
+    "Một release platform tĩnh dành cho những bài hát có nhiều phiên bản. Persistent player, A/B comparison giữ nguyên vị trí phát, lyrics đồng bộ và production notes — tất cả không cần backend hay tài khoản.",
+);
+const highlights = computed(() =>
+  site.highlights?.length
+    ? site.highlights
+    : ["Noir palette", "Artwork-driven accent", "Local library"],
+);
 </script>
 
 <template>
@@ -23,10 +41,10 @@ const featured = computed(() => (release.value ? release.value : null));
           {{ featured.artist }}
         </h1>
         <p class="mt-5 max-w-2xl font-display text-[clamp(19px,2vw,26px)] font-medium leading-tight tracking-[-0.03em] text-text/85">
-          A journey through sound.
+          {{ tagline }}
         </p>
         <p class="mt-4 max-w-2xl text-[14px] leading-relaxed text-muted">
-          {{ featured.artist }} xây dựng âm nhạc như một quá trình có thể quan sát được: từng phiên bản của một bài hát được lưu lại, so sánh và kể lại câu chuyện của nó. Studio Noir là nơi để nghe hành trình đó — không chỉ nghe bản cuối cùng.
+          {{ bio }}
         </p>
         <a :href="hrefFor({ name: 'release', releaseId: featured.id })" class="mt-6 inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 font-display text-[13px] font-semibold text-on-accent transition-all hover:brightness-105">
           Nghe {{ featured.title }}
@@ -73,14 +91,12 @@ const featured = computed(() => (release.value ? release.value : null));
         </div>
       </div>
       <div>
-        <div class="font-mono text-[10px] uppercase tracking-[0.18em] text-faint">About Studio Noir</div>
+        <div class="font-mono text-[10px] uppercase tracking-[0.18em] text-faint">About {{ brandName }}</div>
         <p class="mt-3 max-w-xl text-[13.5px] leading-relaxed text-muted">
-          Một release platform tĩnh dành cho những bài hát có nhiều phiên bản. Persistent player, A/B comparison giữ nguyên vị trí phát, lyrics đồng bộ và production notes — tất cả không cần backend hay tài khoản.
+          {{ aboutNote }}
         </p>
         <div class="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-[0.12em] text-faint">
-          <span>Noir palette</span>
-          <span>Artwork-driven accent</span>
-          <span>Local library</span>
+          <span v-for="item in highlights" :key="item">{{ item }}</span>
         </div>
       </div>
     </section>

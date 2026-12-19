@@ -72,7 +72,7 @@ from toikhoi_kit.core import (
 | rhythm | `rhythm/*`, `presets/drums/*` | `DrumPattern`, `load_preset`, `list_presets`, `render_pattern` |
 | synthesis | `synthesis/*` | `adsr`, oscillators, `drum_hit`, `render_drum_pattern` |
 | samples | `samples/*` | `Sample`, `SampleRegistry`, `SlipSoundClient`/`SlipSoundConnection`, `load_connection`, `install_opencode_mcp` |
-| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `Credit`, `LyricLine`, `LyricWord`, `ProductionNote`, `SocialLink`, `CompareRegion`, `load_site_manifest`, `save_site_manifest`, `add_section_audio`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HostedSite`, `HostedSiteList`, `list_sites`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
+| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `Credit`, `LyricLine`, `LyricWord`, `ProductionNote`, `SocialLink`, `CompareRegion`, `load_site_manifest`, `save_site_manifest`, `add_section_audio`, `update_site`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HostedSite`, `HostedSiteList`, `list_sites`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
 | lyrics | `lyrics/*`, `infrastructure/*` | `LyricsArtifact`, `LyricLine`, `LyricWord`, `transcribe_audio`, `normalize_raw`, `validate_artifact`, `build_context`, exporters |
 | packs | `packs/*` | `PackManifest`, `PackMeta`, `CollectionFile`, `Asset`, `PackValidator`, `load_pack`, `PackRegistry`, `RegisteredPack`, `FreshnessMode`, `PackCompiler`, `CompileResult`, `Catalog`, `AssetResolver`, `SearchQuery`, `SearchResult`, `SearchHit`, `PackDiagnostic`, `PackValidationError`, `PackConflictError`, `PackNotFoundError`, `StaleCatalogError`, `cache_dir`, `config_dir`, `share_dir`, `redact_url`, `resolve_source`, `source_cache_dir` |
 | arrangement | `arrangement/*` | `Song`, `Section`, `load_song`, `save_song`, `diff_arrangements` |
@@ -162,7 +162,15 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
 - Manifest shape (extra keys rejected): one release is either a legacy single-release
   manifest (top-level release fields + `sections`) or a multi-release site (`releases:
   list[ReleaseManifest]` + top-level site `title`, optional `eyebrow`, `subtitle`, `meta`,
-  `footer`, `lang`); mixing top-level `sections` and `releases` is rejected. Release fields:
+  `footer`, `lang`); mixing top-level `sections` and `releases` is rejected. Site-level
+  per-artist customisation: `brand` (fallback: first release artist), `brand_mark` (fallback:
+  brand's first letter), `eyebrow` (brand tagline under the name), `subtitle` (About-page
+  tagline), `about` (About bio), `about_note` (About secondary note), `highlights` (About
+  feature chips), `accent` (default accent fallback), `footer` (sidebar footer) and
+  `custom_css` (CSS file path read at build time and inlined as
+  `<style id="site-custom-css">` for full theme overrides); `template.py` emits these in
+  `site`, rewrites `<html lang>` and `<title>` (native escaping), and the frontend renders
+  brand/mark/tagline/footer/About overrides. Release fields:
   `title`, `artist` (default `ToiKhoi`), `release_id`, `artwork` (relative file copied to
   `assets/artwork.<ext>` single release or `assets/<release_id>-artwork.<ext>` multi, or
   http(s)/data URL), `accent`, `subtitle`, `release_type`, `year`, `release_date`, `bpm`,
@@ -183,6 +191,12 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   `--subtitle`, `--story`, `--artwork`, `--accent`, repeatable `--credit "Role=Name"` and
   `--link "Label=URL"`. Saves the manifest atomically; if `--out` is given or a sibling
   `site/index.html` exists it rebuilds the static site (never auto-publishes).
+- `tk web site set <manifest> [--brand T] [--brand-mark T] [--eyebrow T] [--subtitle T]
+  [--about T] [--about-note T] [--highlight T ...] [--accent HEX] [--footer T] [--lang CODE]
+  [--css PATH] [--out DIR] [--dry-run]` updates per-artist site branding/template settings
+  via `update_site` (empty string clears optional fields; repeatable `--highlight` replaces
+  the list; `--css` stores a manifest-relative CSS path). Saves atomically and conditionally
+  rebuilds like `release add`; never auto-publishes.
 - `tk web version add <manifest> <release_id> <version_id> --title T [--audio SPEC ...]`
   registers a version under a release; options include `--featured` (clears previous
   featured flags), `--badge`, `--subtitle`, `--description`, repeatable `--chip` and

@@ -34,6 +34,7 @@ from .site import (
     release_identifier,
     save_site_manifest,
     site_releases,
+    update_site,
 )
 
 __all__ = [
@@ -68,4 +69,5 @@ __all__ = [
     "resolve_api_key",
     "save_site_manifest",
     "site_releases",
+    "update_site",
 ]

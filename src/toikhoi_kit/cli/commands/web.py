@@ -26,8 +26,13 @@ version_app = typer.Typer(
     no_args_is_help=True,
     help="Register new versions under a release.",
 )
+site_app = typer.Typer(
+    no_args_is_help=True,
+    help="Customise per-artist site branding, about copy and theme.",
+)
 web_app.add_typer(release_app, name="release")
 web_app.add_typer(version_app, name="version")
+web_app.add_typer(site_app, name="site")
 
 
 def _load_manifest(path: Path) -> Any:
@@ -670,6 +675,81 @@ def web_version_add_impl(
     return CommandResult(data=data, human=human, artifacts=[str(built.index)] if built else [])
 
 
+def web_site_set_impl(
+    manifest_path: Path,
+    *,
+    brand: str | None = None,
+    brand_mark: str | None = None,
+    eyebrow: str | None = None,
+    subtitle: str | None = None,
+    about: str | None = None,
+    about_note: str | None = None,
+    highlights: list[str] | None = None,
+    accent: str | None = None,
+    footer: str | None = None,
+    lang: str | None = None,
+    css: str | None = None,
+    out: Path | None = None,
+    dry_run: bool = False,
+) -> CommandResult:
+    """Update site-level branding/template settings; optionally rebuild an existing site."""
+    from ...web.site import save_site_manifest, update_site
+
+    require_path(manifest_path, kind="file", label="site manifest")
+    manifest = _load_manifest(manifest_path)
+    changes: dict[str, Any] = {}
+    for key, value in (
+        ("brand", brand),
+        ("brand_mark", brand_mark),
+        ("eyebrow", eyebrow),
+        ("subtitle", subtitle),
+        ("about", about),
+        ("about_note", about_note),
+        ("accent", accent),
+        ("footer", footer),
+    ):
+        if value is not None:
+            changes[key] = value.strip() or None
+    if highlights is not None:
+        changes["highlights"] = [item.strip() for item in highlights if item.strip()]
+    if lang is not None:
+        if not lang.strip():
+            raise CLIError("--lang cannot be empty", ExitCode.VALIDATION)
+        changes["lang"] = lang.strip()
+    if css is not None:
+        changes["custom_css"] = (
+            _manifest_asset_path(css, manifest_path.parent) if css.strip() else None
+        )
+    try:
+        updated = update_site(manifest, changes)
+    except ValueError as exc:
+        raise CLIError(str(exc), ExitCode.VALIDATION) from exc
+
+    data: dict[str, Any] = {
+        "manifest": str(manifest_path.resolve()),
+        "changes": changes,
+    }
+    summary = ", ".join(f"{key}={value!r}" for key, value in changes.items())
+    if dry_run:
+        data["dry_run"] = True
+        return CommandResult(
+            data=data,
+            human=[
+                f"Dry run: update site settings ({summary})",
+                f"manifest: {manifest_path}",
+                "manifest not modified",
+            ],
+        )
+    save_site_manifest(updated, manifest_path)
+    built = _rebuild_edited_site(updated, manifest_path, out)
+    _append_build_result(data, built)
+    human = [
+        f"Updated site settings ({summary})",
+        f"Built site: {built.index}" if built else "Manifest saved (run `tk web build` to render)",
+    ]
+    return CommandResult(data=data, human=human, artifacts=[str(built.index)] if built else [])
+
+
 @release_app.command("add")
 def web_release_add(
     manifest: Annotated[Path, typer.Argument(help="YAML/JSON site manifest.")],
@@ -727,6 +807,82 @@ def web_release_add(
             accent=accent,
             credits=credits,
             links=links,
+            out=out,
+            dry_run=dry_run,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@site_app.command("set")
+def web_site_set(
+    manifest: Annotated[Path, typer.Argument(help="YAML/JSON site manifest.")],
+    brand: Annotated[
+        str | None, typer.Option("--brand", help="Brand/artist name in the header ('' clears).")
+    ] = None,
+    brand_mark: Annotated[
+        str | None,
+        typer.Option("--brand-mark", help="Logo badge text, e.g. initials ('' clears)."),
+    ] = None,
+    eyebrow: Annotated[
+        str | None, typer.Option("--eyebrow", help="Brand tagline under the name ('' clears).")
+    ] = None,
+    subtitle: Annotated[
+        str | None,
+        typer.Option("--subtitle", help="About-page tagline ('' clears)."),
+    ] = None,
+    about: Annotated[
+        str | None,
+        typer.Option("--about", help="About-page artist bio paragraph ('' clears)."),
+    ] = None,
+    about_note: Annotated[
+        str | None,
+        typer.Option("--about-note", help="About-page secondary paragraph ('' clears)."),
+    ] = None,
+    highlights: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--highlight",
+            help="About-page feature chip (repeatable; empty list clears).",
+        ),
+    ] = None,
+    accent: Annotated[
+        str | None,
+        typer.Option("--accent", help="Default accent colour hex ('' clears)."),
+    ] = None,
+    footer: Annotated[
+        str | None,
+        typer.Option("--footer", help="Sidebar footer text ('' clears)."),
+    ] = None,
+    lang: Annotated[
+        str | None, typer.Option("--lang", help="HTML language code, e.g. vi or en.")
+    ] = None,
+    css: Annotated[
+        str | None,
+        typer.Option("--css", help="Custom CSS file for full theme overrides ('' clears)."),
+    ] = None,
+    out: OptionalOutput = None,
+    dry_run: DryRunOption = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Set per-artist branding, about copy, accent/lang or custom CSS on a manifest."""
+    run_command(
+        "web site set",
+        lambda: web_site_set_impl(
+            manifest,
+            brand=brand,
+            brand_mark=brand_mark,
+            eyebrow=eyebrow,
+            subtitle=subtitle,
+            about=about,
+            about_note=about_note,
+            highlights=highlights,
+            accent=accent,
+            footer=footer,
+            lang=lang,
+            css=css,
             out=out,
             dry_run=dry_run,
         ),

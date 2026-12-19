@@ -161,6 +161,12 @@ class SiteManifest(ReleaseManifest):
     meta: list[str] = Field(default_factory=list)
     footer: str | None = None
     lang: str = "vi"
+    brand: str | None = None
+    brand_mark: str | None = None
+    about: str | None = None
+    about_note: str | None = None
+    highlights: list[str] = Field(default_factory=list)
+    custom_css: str | None = None
     releases: list[ReleaseManifest] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -389,14 +395,50 @@ def add_release(
         raise ValueError(f"release already exists: {release_identifier(new_release)}")
     return SiteManifest(
         title=manifest.title,
+        artist=manifest.artist,
+        accent=manifest.accent,
         eyebrow=manifest.eyebrow,
         subtitle=manifest.subtitle,
         meta=manifest.meta,
         footer=manifest.footer,
         lang=manifest.lang,
+        brand=manifest.brand,
+        brand_mark=manifest.brand_mark,
+        about=manifest.about,
+        about_note=manifest.about_note,
+        highlights=manifest.highlights,
+        custom_css=manifest.custom_css,
         releases=[existing, new_release],
         sections=[],
     )
+
+
+_SITE_FIELDS = frozenset(
+    {
+        "brand",
+        "brand_mark",
+        "eyebrow",
+        "subtitle",
+        "about",
+        "about_note",
+        "highlights",
+        "accent",
+        "footer",
+        "lang",
+        "custom_css",
+    }
+)
+
+
+def update_site(manifest: SiteManifest, changes: dict[str, Any]) -> SiteManifest:
+    """Update site-level branding/template settings (None clears optional fields)."""
+    unknown = sorted(set(changes) - _SITE_FIELDS)
+    if unknown:
+        raise ValueError(f"unknown site field(s): {', '.join(unknown)}")
+    if not changes:
+        raise ValueError("no site fields to update")
+    merged = {**manifest.model_dump(), **changes}
+    return SiteManifest.model_validate(merged)
 
 
 def add_version(
@@ -468,6 +510,17 @@ def _copy_artwork(
     return dest.relative_to(output).as_posix()
 
 
+def _read_custom_css(manifest: SiteManifest, source: Path) -> str | None:
+    if not manifest.custom_css:
+        return None
+    css_path = Path(manifest.custom_css)
+    if not css_path.is_absolute():
+        css_path = source / css_path
+    if not css_path.is_file():
+        raise FileNotFoundError(f"custom css file not found: {css_path}")
+    return css_path.read_text(encoding="utf-8")
+
+
 def build_site(
     manifest: SiteManifest,
     *,
@@ -482,6 +535,7 @@ def build_site(
     if index_path.exists() and not force:
         raise ValueError(f"site already exists: {index_path} (pass force/--force to overwrite)")
     output.mkdir(parents=True, exist_ok=True)
+    custom_css = _read_custom_css(manifest, source)
     audio_dir = output / "audio"
 
     releases = site_releases(manifest)
@@ -531,7 +585,12 @@ def build_site(
                 audio_srcs[(release_index, section_index, track_index)] = relative
                 copied.append(relative)
 
-    html = render_site_html(manifest, audio_srcs, artwork_srcs=artwork_srcs)
+    html = render_site_html(
+        manifest,
+        audio_srcs,
+        artwork_srcs=artwork_srcs,
+        custom_css=custom_css,
+    )
     index_path.write_text(html, encoding="utf-8")
     return SiteBuildResult(
         site_dir=output.resolve(),
@@ -561,4 +620,5 @@ __all__ = [
     "release_identifier",
     "save_site_manifest",
     "site_releases",
+    "update_site",
 ]

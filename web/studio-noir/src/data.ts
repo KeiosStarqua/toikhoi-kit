@@ -16,6 +16,10 @@ function parseInjected(): StudioData | null {
 export const studioData: StudioData = parseInjected() ?? demoData;
 
 export const releases: StudioRelease[] = studioData.releases;
+export const site = studioData.site;
+export const brandName = site.brand?.trim() || releases[0]?.artist || "Studio Noir";
+export const brandMark = site.brandMark?.trim() || brandName.slice(0, 1).toUpperCase() || "S";
+export const brandTagline = site.eyebrow?.trim() || "Studio Noir";
 
 export const catalog = new Map<string, Playable>();
 

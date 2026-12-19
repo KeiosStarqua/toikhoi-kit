@@ -14,7 +14,7 @@ import {
   Sun,
   Users,
 } from "lucide-vue-next";
-import { getRelease, releases } from "../data";
+import { brandMark, brandName, brandTagline, getRelease, releases, site } from "../data";
 import { hrefFor, route, type Route } from "../lib/route";
 import { library } from "../store/library";
 
@@ -55,11 +55,11 @@ function isReleaseActive(routeName: string): boolean {
 
 <template>
   <aside class="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-line/70 bg-surface/55 px-4 pb-[118px] pt-7 backdrop-blur-xl md:flex">
-    <a href="#/" class="flex items-center gap-3 px-2" aria-label="ToiKhoi — Studio Noir">
-      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-text font-display text-[15px] font-bold tracking-[-0.04em] text-canvas">T</span>
+    <a href="#/" class="flex items-center gap-3 px-2" :aria-label="`${brandName} — ${brandTagline}`">
+      <span class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-text font-display text-[15px] font-bold tracking-[-0.04em] text-canvas">{{ brandMark }}</span>
       <span class="min-w-0">
-        <span class="block font-display text-[16px] font-semibold leading-tight tracking-[-0.02em]">ToiKhoi</span>
-        <span class="block font-mono text-[9px] uppercase tracking-[0.24em] text-muted">Studio Noir</span>
+        <span class="block truncate font-display text-[16px] font-semibold leading-tight tracking-[-0.02em]">{{ brandName }}</span>
+        <span class="block truncate font-mono text-[9px] uppercase tracking-[0.24em] text-muted">{{ brandTagline }}</span>
       </span>
     </a>
 
@@ -122,7 +122,7 @@ function isReleaseActive(routeName: string): boolean {
         <span class="font-mono text-[9px] uppercase tracking-[0.16em] text-faint">Theme</span>
       </button>
       <p class="mt-2 px-2 font-mono text-[9px] leading-relaxed text-faint/70">
-        Static release platform · v0.1
+        {{ site.footer || "Static release platform · v0.1" }}
       </p>
     </div>
   </aside>

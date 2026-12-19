@@ -30,6 +30,7 @@ from toikhoi_kit.web import (
     release_identifier,
     save_site_manifest,
     site_releases,
+    update_site,
 )
 
 runner = CliRunner()
@@ -98,6 +99,11 @@ def test_build_site_uses_bundled_template_and_copies_audio(tmp_path):
     assert (out / "audio" / "v1-1-beat.wav").read_bytes() == b"RIFF-beat"
     data = _studio_data(html)
     release = data["releases"][0]
+    assert data["site"]["brand"] == "ToiKhoi"
+    assert data["site"]["brandMark"] == "T"
+    assert data["site"]["footer"] == "Footer"
+    assert '<html lang="vi"' in html
+    assert "<title>Test &lt;Show&gt; — ToiKhoi</title>" in html
     assert release["title"] == "Test <Show>"
     assert release["artist"] == "ToiKhoi"
     versions = release["versions"]
@@ -187,6 +193,92 @@ sections:
     assert version["changelog"] == ["Vocal-first mix"]
     assert version["loudnessLufs"] == -17.8
     assert version["peaks"] == [0.2, 0.8, 0.4]
+
+
+def test_build_site_applies_site_branding_and_custom_css(tmp_path):
+    (tmp_path / "a.wav").write_bytes(b"RIFF-a")
+    (tmp_path / "theme.css").write_text(":root { --accent: #ff0000; }\n", encoding="utf-8")
+    (tmp_path / "custom.yaml").write_text(
+        """
+title: "Album"
+brand: "Minh Anh"
+brand_mark: "MA"
+eyebrow: "Indie"
+subtitle: "Âm nhạc riêng"
+about: "Bio text"
+about_note: "Note text"
+highlights: ["Indie", "2026"]
+accent: "#112233"
+footer: "© Minh Anh"
+lang: "en"
+custom_css: "theme.css"
+sections:
+  - id: v1
+    title: "Demo"
+    audio:
+      - label: "Final"
+        file: "a.wav"
+""".strip(),
+        encoding="utf-8",
+    )
+    manifest = load_site_manifest(tmp_path / "custom.yaml")
+    out = tmp_path / "dist"
+    build_site(manifest, source_dir=tmp_path, out_dir=out)
+    html = (out / "index.html").read_text(encoding="utf-8")
+    assert '<html lang="en"' in html
+    assert "<title>Album — Minh Anh</title>" in html
+    assert '<style id="site-custom-css">' in html
+    assert "--accent: #ff0000" in html
+    data = _studio_data(html)
+    assert data["site"] == {
+        "title": "Album",
+        "brand": "Minh Anh",
+        "brandMark": "MA",
+        "accent": "#112233",
+        "lang": "en",
+        "eyebrow": "Indie",
+        "subtitle": "Âm nhạc riêng",
+        "about": "Bio text",
+        "aboutNote": "Note text",
+        "highlights": ["Indie", "2026"],
+        "footer": "© Minh Anh",
+    }
+    assert data["releases"][0]["accent"] == "#112233"
+
+    (tmp_path / "theme.css").unlink()
+    with pytest.raises(FileNotFoundError, match="custom css file not found"):
+        build_site(manifest, source_dir=tmp_path, out_dir=out, force=True)
+
+
+def test_update_site_survives_release_conversion(tmp_path):
+    manifest = load_site_manifest(_manifest(tmp_path))
+    updated = update_site(
+        manifest,
+        {
+            "brand": "Minh Anh",
+            "brand_mark": "MA",
+            "about": "Bio",
+            "about_note": "Note",
+            "highlights": ["Indie"],
+            "accent": "#112233",
+            "custom_css": "theme.css",
+        },
+    )
+    assert updated.brand == "Minh Anh"
+    (tmp_path / "new.wav").write_bytes(b"RIFF-new")
+    multi = add_release(updated, release_id="new", title="New", artist="Minh Anh")
+    assert multi.brand == "Minh Anh"
+    assert multi.brand_mark == "MA"
+    assert multi.about == "Bio"
+    assert multi.about_note == "Note"
+    assert multi.highlights == ["Indie"]
+    assert multi.accent == "#112233"
+    assert multi.custom_css == "theme.css"
+    reloaded = load_site_manifest(save_site_manifest(multi, tmp_path / "multi.yaml"))
+    assert reloaded.brand == "Minh Anh"
+    assert reloaded.highlights == ["Indie"]
+    with pytest.raises(ValueError, match="unknown site field"):
+        update_site(updated, {"sections": []})
 
 
 def test_manifest_rejects_missing_audio_source(tmp_path):
@@ -707,6 +799,98 @@ def test_cli_web_release_and_version_add_rebuilds_site(tmp_path, monkeypatch):
     assert new_version["featured"] is True
     assert new_version["changelog"] == ["First cut"]
     assert new_version["loudnessLufs"] == -17.5
+
+
+def test_cli_web_site_set_updates_manifest_and_rebuilds(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    manifest = _manifest(tmp_path)
+    site_dir = tmp_path / "site"
+    build_site(load_site_manifest(manifest), source_dir=tmp_path, out_dir=site_dir)
+    (tmp_path / "theme.css").write_text(":root { --accent: #c26d5b; }\n", encoding="utf-8")
+
+    dry = runner.invoke(
+        app,
+        [
+            "web",
+            "site",
+            "set",
+            str(manifest),
+            "--brand",
+            "Minh Anh",
+            "--brand-mark",
+            "MA",
+            "--highlight",
+            "Indie",
+            "--highlight",
+            "2026",
+            "--css",
+            "theme.css",
+            "--dry-run",
+            "--json",
+        ],
+    )
+    assert dry.exit_code == 0, dry.stdout + dry.stderr
+    dry_data = json.loads(dry.stdout)["data"]
+    assert dry_data["dry_run"] is True
+    assert dry_data["changes"]["brand"] == "Minh Anh"
+    assert dry_data["changes"]["highlights"] == ["Indie", "2026"]
+    assert dry_data["changes"]["custom_css"] == "theme.css"
+    assert load_site_manifest(manifest).brand is None
+
+    result = runner.invoke(
+        app,
+        [
+            "web",
+            "site",
+            "set",
+            str(manifest),
+            "--brand",
+            "Minh Anh",
+            "--brand-mark",
+            "MA",
+            "--eyebrow",
+            "Indie",
+            "--subtitle",
+            "Âm nhạc riêng",
+            "--about",
+            "Bio text",
+            "--about-note",
+            "Note text",
+            "--highlight",
+            "Indie",
+            "--accent",
+            "#112233",
+            "--footer",
+            "© Minh Anh",
+            "--lang",
+            "en",
+            "--css",
+            "theme.css",
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)["data"]
+    assert payload["rebuilt"] is True
+    assert payload["changes"]["lang"] == "en"
+    saved = load_site_manifest(manifest)
+    assert saved.brand == "Minh Anh"
+    assert saved.brand_mark == "MA"
+    assert saved.about == "Bio text"
+    assert saved.about_note == "Note text"
+    assert saved.highlights == ["Indie"]
+    assert saved.custom_css == "theme.css"
+    html = (site_dir / "index.html").read_text(encoding="utf-8")
+    data = _studio_data(html)
+    assert data["site"]["brand"] == "Minh Anh"
+    assert data["site"]["brandMark"] == "MA"
+    assert data["site"]["lang"] == "en"
+    assert "--accent: #c26d5b" in html
+    assert "<title>Test &lt;Show&gt; — Minh Anh</title>" in html
+
+    cleared = runner.invoke(app, ["web", "site", "set", str(manifest), "--brand", "", "--json"])
+    assert cleared.exit_code == 0, cleared.stdout + cleared.stderr
+    assert load_site_manifest(manifest).brand is None
 
 
 def test_list_sites_parses_pagination_and_account_params():

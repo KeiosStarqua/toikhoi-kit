@@ -5,7 +5,7 @@ import NowPlaying from "./components/NowPlaying.vue";
 import PlayerBar from "./components/PlayerBar.vue";
 import QueuePanel from "./components/QueuePanel.vue";
 import Sidebar from "./components/Sidebar.vue";
-import { getFeaturedVersion, getRelease, releases, versionKey } from "./data";
+import { brandName, getFeaturedVersion, getRelease, releases, site, versionKey } from "./data";
 import { route } from "./lib/route";
 import { applyArtworkAccent, extractAccent } from "./lib/theme";
 import { library } from "./store/library";
@@ -50,8 +50,8 @@ function syncTheme() {
 function syncTitle() {
   const current = route.value;
   const release = currentRelease.value;
-  let label = "Studio Noir";
-  if (current.name === "home") label = release ? release.title : "Studio Noir";
+  let label = brandName;
+  if (current.name === "home") label = release ? release.title : brandName;
   else if (current.name === "releases") label = "Releases";
   else if (current.name === "library") label = "Thư viện";
   else if (current.name === "about") label = "About";
@@ -60,7 +60,7 @@ function syncTitle() {
   else if (current.name === "credits") label = release ? `Credits · ${release.title}` : "Credits";
   else if (current.name === "notes") label = release ? `Production notes · ${release.title}` : "Production notes";
   else if (current.name === "release") label = release ? release.title : "Release";
-  document.title = `${label} — ToiKhoi`;
+  document.title = `${label} — ${brandName}`;
 }
 
 watch(
@@ -74,7 +74,7 @@ watch(
   async () => {
     const release = accentRelease.value;
     const token = ++accentToken;
-    applyArtworkAccent(release?.accent ?? "#739F8E");
+    applyArtworkAccent(release?.accent ?? site.accent ?? "#739F8E");
     if (release?.artwork) {
       const extracted = await extractAccent(release.artwork);
       if (token === accentToken && extracted) applyArtworkAccent(extracted);

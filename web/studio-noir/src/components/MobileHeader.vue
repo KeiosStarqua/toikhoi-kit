@@ -15,7 +15,7 @@ import {
   Users,
   X,
 } from "lucide-vue-next";
-import { getRelease, releases } from "../data";
+import { brandMark, brandName, brandTagline, getRelease, releases } from "../data";
 import { hrefFor, route, type Route } from "../lib/route";
 import { library } from "../store/library";
 
@@ -62,9 +62,9 @@ watch(route, () => {
 
 <template>
   <header class="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-line/60 px-5 glass-bar md:hidden">
-    <a href="#/" class="flex items-center gap-2.5" aria-label="ToiKhoi — Studio Noir">
-      <span class="grid h-8 w-8 place-items-center rounded-full bg-text font-display text-[13px] font-bold text-canvas">T</span>
-      <span class="font-display text-[15px] font-semibold tracking-[-0.02em]">ToiKhoi</span>
+    <a href="#/" class="flex items-center gap-2.5" :aria-label="`${brandName} — ${brandTagline}`">
+      <span class="grid h-8 w-8 place-items-center rounded-full bg-text font-display text-[13px] font-bold text-canvas">{{ brandMark }}</span>
+      <span class="font-display text-[15px] font-semibold tracking-[-0.02em]">{{ brandName }}</span>
     </a>
     <div class="flex items-center gap-1.5">
       <button
@@ -95,7 +95,7 @@ watch(route, () => {
   >
     <div v-if="open" class="fixed inset-0 z-[60] flex flex-col bg-canvas/97 backdrop-blur-xl md:hidden">
       <div class="flex h-14 items-center justify-between border-b border-line/60 px-5">
-        <span class="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">ToiKhoi · Studio Noir</span>
+        <span class="font-mono text-[10px] uppercase tracking-[0.2em] text-muted">{{ brandName }} · {{ brandTagline }}</span>
         <button type="button" class="grid h-10 w-10 place-items-center rounded-full text-text" aria-label="Đóng menu" @click="open = false">
           <X :size="20" />
         </button>

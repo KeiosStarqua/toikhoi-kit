@@ -4,6 +4,14 @@ export interface StudioSite {
   title: string;
   eyebrow?: string;
   subtitle?: string;
+  brand?: string;
+  brandMark?: string;
+  accent?: string;
+  about?: string;
+  aboutNote?: string;
+  highlights?: string[];
+  footer?: string;
+  lang?: string;
 }
 
 export interface Credit {

@@ -130,6 +130,8 @@ tk web build site.yaml -o dist          # persistent player, versions, A/B compa
 tk web release add site.yaml kham-pha --title "Khám Phá" --artist ToiKhoi --year 2026
 tk web version add site.yaml kham-pha v7 --title "v7 Final mix" --audio "Final=exports/v7.wav" --featured
 tk web add-audio site.yaml --release-id kham-pha --section-id v7 --audio "Stems=v7-stems.wav"
+tk web add-audio site.yaml --release-id kham-pha --section-id v8 --audio "beat:Beat=v8-beat.wav" --audio "final:Final=v8-final.wav"  # listeners switch renders per version (final default)
+tk web site set site.yaml --brand "Minh Anh" --brand-mark MA --eyebrow "Indie Pop" --accent "#C26D5B" --css theme.css
 tk web publish dist --slug my-song --dry-run
 tk web publish site.yaml --title "My Song"   # build + publish in one step
 tk web list --scope-all                # list your here.now Sites (account + shared/workspaces)

@@ -26,9 +26,16 @@ Source for the bundled **Studio Noir** single-file music release site renderer c
   `#/release/<id>/lyrics`, `#/release/<id>/credits`, `#/release/<id>/notes`, `#/library`,
   `#/about`. Static hosting needs no rewrite rules.
 - Studio Noir tokens live as CSS variables in `src/index.css`; artwork accent extraction is
-  in `src/lib/theme.ts` (fallback: manifest `accent`). Persisted state keys are
+  in `src/lib/theme.ts` (fallback: release `accent`, then site `accent`). Persisted state keys are
   `studio-noir-library` and `studio-noir-player` (localStorage).
+- Per-artist customisation: `src/toikhoi_kit/web/template.py` emits `site.brand`,
+  `brandMark`, `accent`, `eyebrow`, `subtitle`, `about`, `aboutNote`, `highlights`, `footer`
+  and `lang`; `data.ts` exports `site`, `brandName`, `brandMark`, `brandTagline` used by
+  Sidebar/MobileHeader/App and AboutPage. `custom_css` content is inlined in the built HTML
+  (`#site-custom-css`) to override CSS variables/tokens; static `<title>` and `<html lang>`
+  are set at build time. Default UI copy remains Vietnamese.
 - Multi-release sites are supported by the injected `releases` array; Home shows the first release with versions plus a Latest releases grid, and Releases lists the full catalog.
+- A version can carry several audio renders (`kind` such as `beat` or `final`); the payload exposes `version.tracks` plus `version.audio` for the default track (`final` if present, else first). Listeners switch renders per version in `VersionRow` / `NowPlaying`; selection lives in `player.trackKinds` and persists across navigation.
 - `src/store/player.ts` is the single persistent audio engine: cached `HTMLAudioElement`s,
   interactive waveform seek, queue, repeat/shuffle, volume/mute, Media Session API,
   loading/buffering/error retry, A/B side switching preserving playhead, level matching
