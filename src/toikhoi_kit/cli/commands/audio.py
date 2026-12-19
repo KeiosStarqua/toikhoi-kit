@@ -340,6 +340,62 @@ def audio_spectrogram_impl(
     )
 
 
+def audio_mic_benchmark_impl(
+    specs: list[str],
+    out: Path,
+    *,
+    timeline_path: Path | None = None,
+) -> CommandResult:
+    import json
+
+    if not specs:
+        raise CLIError("provide at least one LABEL=PATH recording", ExitCode.USAGE)
+    recordings = {}
+    for spec in specs:
+        if "=" in spec:
+            label, raw_path = spec.split("=", 1)
+        else:
+            raw_path = spec
+            label = Path(spec).stem
+        label = label.strip()
+        raw_path = raw_path.strip()
+        if not label or not raw_path:
+            raise CLIError(
+                f"invalid recording spec: {spec!r} (expected LABEL=PATH)", ExitCode.USAGE
+            )
+        if label in recordings:
+            raise CLIError(f"duplicate recording label: {label}", ExitCode.USAGE)
+        recordings[label] = load_buffer(Path(raw_path))
+    timeline = None
+    if timeline_path is not None:
+        try:
+            timeline = json.loads(timeline_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise
+        except (OSError, ValueError) as exc:
+            raise CLIError(f"cannot read timeline {timeline_path}: {exc}", ExitCode.USAGE) from exc
+        if not isinstance(timeline, dict):
+            raise CLIError(
+                "timeline JSON must be an object of segment -> [start, end]", ExitCode.USAGE
+            )
+    from ...analysis import write_mic_benchmark_report
+
+    result = write_mic_benchmark_report(recordings, out, timeline=timeline)
+    human = []
+    for label, device in result["devices"].items():
+        human.append(
+            f"{label}: noise_floor={device['noise_floor_dbfs']} dBFS  "
+            f"snr={device['snr_db']} dB  dynamic={device['dynamic_range_db']} dB  "
+            f"clipping={device['clipping']['detected']}  "
+            f"objective_score={device['scores']['objective_score']}"
+        )
+    artifacts = list(result["artifacts"].values())
+    human.append(f"Wrote {result['artifacts']['html']} and {result['artifacts']['metrics']}")
+    return CommandResult(
+        data=result, human=human, warnings=result.get("warnings", []), artifacts=artifacts
+    )
+
+
 # ---------------------------------------------------------------------------
 # Typer commands
 # ---------------------------------------------------------------------------
@@ -537,6 +593,29 @@ def audio_spectrogram(
     run_command(
         "audio spectrogram",
         lambda: audio_spectrogram_impl(path, out, n_fft=n_fft, hop_length=hop_length),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@audio_app.command("mic-benchmark")
+def audio_mic_benchmark(
+    specs: Annotated[
+        list[str],
+        typer.Argument(help="Recordings as LABEL=PATH pairs (first is the timing reference)."),
+    ],
+    out: Annotated[Path, typer.Option("--out", help="Directory for metrics.json, HTML and plots.")],
+    timeline: Annotated[
+        Path | None,
+        typer.Option("--timeline", help="JSON file mapping segment names to start,end seconds."),
+    ] = None,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Compare microphone recordings of the same vocal test and write a report."""
+    run_command(
+        "audio mic-benchmark",
+        lambda: audio_mic_benchmark_impl(specs, out, timeline_path=timeline),
         fmt=fmt,
         as_json=as_json,
     )

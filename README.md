@@ -63,6 +63,7 @@ tk dsp compress vocal.wav -o vocal_comp.wav
 tk dsp filter vocal.wav -o vocal_filt.wav --highpass-hz 80 --lowpass-hz 6000
 tk dsp chain apply vocal.wav --config vocal-chain.yaml -o vocal_processed.wav
 tk audio spectrogram vocal.wav -o vocal_spec.png
+tk audio mic-benchmark laptop=laptop.wav iphone=iphone.wav --out mic-report
 tk arrangement inspect arrangement.yaml
 tk arrangement validate arrangement.yaml
 tk arrangement diff old.yaml new.yaml

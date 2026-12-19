@@ -65,7 +65,7 @@ from toikhoi_kit.core import (
 |---|---|---|
 | core/audio | `core/*`, `audio/*` | `AudioBuffer`, `TempoMap`, `AudioInfo` |
 | dsp | `dsp/*` | functions + `Chain`, effect classes, detection |
-| analysis | `analysis/*` | `tempo`, `analyze`, `onset_times`, `energy_curve`, spectral features, `estimate_key`, `waveform_report`, `scan_waveforms` |
+| analysis | `analysis/*` | `tempo`, `analyze`, `onset_times`, `energy_curve`, spectral features, `estimate_key`, `waveform_report`, `scan_waveforms`, `analyze_mic_benchmark`, `write_mic_benchmark_report`, `DEFAULT_MIC_TIMELINE`, `MIC_SCORE_WEIGHTS` |
 | vocal | `vocal/*`, `vocal/alignment/*` | `VocalAnalyzer`, `VocalReport`; `analyze_alignment`, `estimate_phase`, `estimate_drift`, `AlignmentReport`; `AlignmentConfig`, `extract_vocal_anchors`, `match_anchors_to_grid`, `fit_grid_to_vocal`, `create_alignment_plan`, `apply_correction_plan`, `validate_corrected_audio` |
 | theory | `theory/*` | `HarmonyEngine`, `ProgressionReport`, `Chord` |
 | midi | `midi/*` | `Note`, `write_midi`, `read_midi`, `MidiClip` |
@@ -296,6 +296,22 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
 - Warping uses a librosa phase-vocoder fallback when Rubber Band CLI is unavailable (doctor warns);
   `RubberBandBackend` is present but its CLI flags still need verification against an installed
   binary.
+
+### Microphone benchmark (`analysis/mic_benchmark.py`, `cli/commands/audio.py`)
+
+- `tk audio mic-benchmark LABEL=PATH ... --out DIR [--timeline FILE]` compares simultaneous
+  vocal-test recordings; first label is the timing reference and the others are envelope-aligned
+  to it. Timeline JSON maps segment names to `[start, end]` seconds and overrides
+  `DEFAULT_MIC_TIMELINE` (0–15 silence, 15–30 speaking, 30–45 sustained, 45–60 dynamic,
+  60–75 sibilance/plosive, 75–120 real vocal); optional `transient` and `post_silence` spans
+  feed transient and AGC heuristics.
+- Metrics use the mono mixdown; clipping is checked on every original channel. Noise floor is
+  the robust median in `silence` (tolerates the sync clap); SNR compares active vocal frames;
+  frequency response is a relative vocal spectrum (not calibrated); THD stays unmeasured
+  (`measured: false`) without a reference source; naturalness is intentionally unscored.
+- `write_mic_benchmark_report` writes `metrics.json`, `comparison.html` and
+  `plots/{waveform,spectrum,spectrogram,noise_snr}.png`; requires matplotlib (imported lazily).
+  Tests: `tests/test_mic_benchmark.py`.
 
 ### Pipeline caching
 
