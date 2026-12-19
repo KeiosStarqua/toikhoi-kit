@@ -270,6 +270,7 @@ class HostedSite:
     workspace_name: str | None = None
     workspace_subdomain: str | None = None
     content_updated_at: str | None = None
+    custom_urls: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -283,6 +284,7 @@ class HostedSite:
             "folder_id": self.folder_id,
             "folder_name": self.folder_name,
             "primary_url": self.primary_url,
+            "custom_urls": list(self.custom_urls),
             "display_name": self.display_name,
             "display_description": self.display_description,
             "ownership": self.ownership,
@@ -438,6 +440,73 @@ def list_sites(
                 pages += 1
                 if not all_pages or not next_cursor or pages >= max_pages:
                     break
+
+            # Attach custom-domain mounts and the primary URL per Site. Best effort:
+            # older accounts / restricted scopes may not expose /domains or /primary-domain.
+            by_slug: dict[str, list[str]] = {}
+            try:
+                domains_response = http.get("/api/v1/domains", headers=headers)
+                if domains_response.status_code < 400:
+                    domains_payload = domains_response.json()
+                    domains = (
+                        domains_payload.get("domains")
+                        if isinstance(domains_payload, dict)
+                        else None
+                    )
+                    if isinstance(domains, list):
+                        for domain_item in domains:
+                            if not isinstance(domain_item, dict):
+                                continue
+                            domain_name = domain_item.get("domain")
+                            mounts = domain_item.get("mounts")
+                            if not isinstance(domain_name, str) or not isinstance(mounts, list):
+                                continue
+                            for mount in mounts:
+                                if not isinstance(mount, dict):
+                                    continue
+                                mount_slug = mount.get("slug")
+                                mount_path = mount.get("mount_path")
+                                path_part = (
+                                    mount_path.strip("/") if isinstance(mount_path, str) else ""
+                                )
+                                url = (
+                                    f"https://{domain_name}/{path_part}/"
+                                    if path_part
+                                    else f"https://{domain_name}/"
+                                )
+                                if isinstance(mount_slug, str):
+                                    urls = by_slug.setdefault(mount_slug, [])
+                                    if url not in urls:
+                                        urls.append(url)
+            except (httpx.HTTPError, ValueError):
+                by_slug = {}
+
+            primary_by_slug: dict[str, str] = {}
+            for site_slug in by_slug:
+                try:
+                    primary_response = http.get(
+                        f"/api/v1/publish/{site_slug}/primary-domain", headers=headers
+                    )
+                    if primary_response.status_code >= 400:
+                        continue
+                    primary_payload = primary_response.json()
+                    primary = (
+                        primary_payload.get("primary")
+                        if isinstance(primary_payload, dict)
+                        else None
+                    )
+                    url = primary.get("url") if isinstance(primary, dict) else None
+                    if isinstance(url, str) and url:
+                        primary_by_slug[site_slug] = url
+                except (httpx.HTTPError, ValueError):
+                    continue
+
+            for site in sites:
+                urls = by_slug.get(site.slug, [])
+                if urls:
+                    site.custom_urls = list(urls)
+                if site.slug in primary_by_slug:
+                    site.primary_url = primary_by_slug[site.slug]
     except httpx.HTTPError as exc:
         raise HereNowError(f"here.now request failed: {exc}", retryable=True) from exc
 

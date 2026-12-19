@@ -202,8 +202,12 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   `--account`/`--folder`; `--folder` filters by dashboard folder name/id (or `none`); `--account`
   selects a workspace via `X-HereNow-Account`. JSON `data` is `{sites, count, next_cursor,
   scope, auth_mode, account, base_url}`; each site row carries slug/siteUrl/status/version ids/
-  folder/primaryUrl/ownership/workspace/display fields. `web/herenow.py` owns the API client
-  (`list_sites`, `HostedSite`, `HostedSiteList`).
+  folder/primaryUrl/ownership/workspace/display fields plus `custom_urls` (custom-domain mounts
+  discovered best-effort from `GET /api/v1/domains`, including path mounts like
+  `https://here.taquangkhoi.com/tma/`). `primary_url` is enriched from
+  `GET /api/v1/publish/{slug}/primary-domain` when the Site has a custom mount; the human view
+  shows the primary/custom URL first and the here.now slug URL underneath. `web/herenow.py`
+  owns the API client (`list_sites`, `HostedSite`, `HostedSiteList`).
 - `tk web publish <site-dir|manifest.yaml> [--slug SLUG] [--overwrite] [--dry-run] ...` uploads
   via the here.now three-step API (`POST/PUT /api/v1/publish`, presigned uploads, finalize with
   `finalize_in_flight` retries). Passing a manifest builds into `<out>` or sibling `site/` first.

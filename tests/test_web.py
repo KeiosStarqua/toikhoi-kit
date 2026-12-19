@@ -713,9 +713,38 @@ def test_list_sites_parses_pagination_and_account_params():
     calls: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(request)
         assert request.headers["authorization"] == "Bearer test-key"
         assert request.headers["x-herenow-client"] == "toikhoi-kit"
+        if request.url.path == "/api/v1/domains":
+            return httpx.Response(
+                200,
+                json={
+                    "domains": [
+                        {
+                            "domain": "here.taquangkhoi.com",
+                            "status": "active",
+                            "mounts": [
+                                {"mount_path": "tma", "slug": "kham-pha"},
+                                {"mount_path": "", "slug": "demo-two"},
+                            ],
+                        }
+                    ]
+                },
+            )
+        if request.url.path == "/api/v1/publish/kham-pha/primary-domain":
+            return httpx.Response(
+                200,
+                json={
+                    "primary": {
+                        "domain": "here.taquangkhoi.com",
+                        "mount_path": "tma",
+                        "url": "https://here.taquangkhoi.com/tma/",
+                    }
+                },
+            )
+        if request.url.path == "/api/v1/publish/demo-two/primary-domain":
+            return httpx.Response(200, json={"primary": None})
+        calls.append(request)
         cursor = request.url.params.get("cursor")
         if cursor is None:
             return httpx.Response(
@@ -781,9 +810,12 @@ def test_list_sites_parses_pagination_and_account_params():
     assert [site.slug for site in result.sites] == ["kham-pha", "demo-two", "third-site"]
     assert result.next_cursor is None
     assert result.sites[0].folder_name == "Music"
+    assert result.sites[0].primary_url == "https://here.taquangkhoi.com/tma/"
+    assert result.sites[0].custom_urls == ["https://here.taquangkhoi.com/tma/"]
     assert result.sites[1].display_name == "Demo Two"
     assert result.sites[1].ownership == "workspace"
     assert result.sites[1].workspace_subdomain == "acme"
+    assert result.sites[1].custom_urls == ["https://here.taquangkhoi.com/"]
     assert result.sites[2].pending_version_id == "ver-10"
     assert result.sites[2].expires_at == "2026-12-20T05:00:00.000Z"
     assert [call.url.params.get("cursor") for call in calls] == [None, "cur-2"]
@@ -815,6 +847,8 @@ def test_cli_web_list_outputs_sites(tmp_path, monkeypatch):
                 folder_name="Music",
                 display_name="Khám Phá",
                 current_version_id="ver-1",
+                primary_url="https://here.taquangkhoi.com/tma/",
+                custom_urls=["https://here.taquangkhoi.com/tma/"],
             ),
             HostedSite(
                 slug="second",
@@ -844,3 +878,5 @@ def test_cli_web_list_outputs_sites(tmp_path, monkeypatch):
     assert [site["slug"] for site in data["sites"]] == ["kham-pha", "second"]
     assert data["sites"][0]["folder_name"] == "Music"
     assert data["sites"][0]["site_url"] == "https://kham-pha.here.now/"
+    assert data["sites"][0]["primary_url"] == "https://here.taquangkhoi.com/tma/"
+    assert data["sites"][0]["custom_urls"] == ["https://here.taquangkhoi.com/tma/"]

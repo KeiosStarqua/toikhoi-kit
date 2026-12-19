@@ -837,8 +837,14 @@ def web_list_impl(
         for site in listed.sites:
             folder_label = f" [{site.folder_name}]" if site.folder_name else ""
             name_label = f" — {site.display_name}" if site.display_name else ""
-            human.append(f"{site.site_url}{name_label}{folder_label}")
+            shown_url = site.primary_url or site.site_url
+            human.append(f"{shown_url}{name_label}{folder_label}")
+            if site.primary_url and site.primary_url != site.site_url:
+                human.append(f"  here.now: {site.site_url}")
             human.append(f"  slug: {site.slug} · status: {site.status}")
+            for url in site.custom_urls:
+                if url != shown_url:
+                    human.append(f"  custom: {url}")
     return CommandResult(data=payload, human=human)
 
 
