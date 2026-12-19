@@ -35,8 +35,8 @@ function setupPair() {
 
 setupPair();
 
-const aKey = computed(() => versionKey(props.release.id, initialA.value));
-const bKey = computed(() => versionKey(props.release.id, initialB.value));
+const aKey = computed(() => (initialA.value ? versionKey(props.release.id, initialA.value) : ""));
+const bKey = computed(() => (initialB.value ? versionKey(props.release.id, initialB.value) : ""));
 const aVersion = computed(() => props.release.versions.find((version) => version.id === initialA.value));
 const bVersion = computed(() => props.release.versions.find((version) => version.id === initialB.value));
 const activeSide = computed(() => player.compare.activeSide);
@@ -117,6 +117,7 @@ function versionLoudness(side: CompareSide): number | undefined {
 }
 
 onMounted(() => {
+  if (!playableVersions.value.length) return;
   player.startCompare(aKey.value, bKey.value);
   if (player.compare.loopRegionId == null && props.release.regions.length) {
     player.setCompareLoopRegion(props.release.regions[0].id);
@@ -124,7 +125,7 @@ onMounted(() => {
 });
 
 watch([aKey, bKey], ([a, b]) => {
-  if (a && b) player.startCompare(a, b);
+  if (a && b && initialA.value && initialB.value) player.startCompare(a, b);
 });
 </script>
 
@@ -164,6 +165,11 @@ watch([aKey, bKey], ([a, b]) => {
       </button>
     </header>
 
+    <div v-if="!playableVersions.length" class="mt-8 rounded-2xl border border-dashed border-line/80 px-6 py-10 text-center text-[14px] text-muted">
+      Release này chưa có phiên bản nào có audio để so sánh.
+    </div>
+
+    <template v-else>
     <!-- Version A/B panels -->
     <section class="mt-7 grid grid-cols-1 gap-4 lg:grid-cols-2">
       <div
@@ -380,5 +386,6 @@ watch([aKey, bKey], ([a, b]) => {
         </p>
       </div>
     </section>
+    </template>
   </div>
 </template>

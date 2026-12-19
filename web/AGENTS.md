@@ -28,6 +28,7 @@ Source for the bundled **Studio Noir** single-file music release site renderer c
 - Studio Noir tokens live as CSS variables in `src/index.css`; artwork accent extraction is
   in `src/lib/theme.ts` (fallback: manifest `accent`). Persisted state keys are
   `studio-noir-library` and `studio-noir-player` (localStorage).
+- Multi-release sites are supported by the injected `releases` array; Home shows the first release with versions plus a Latest releases grid, and Releases lists the full catalog.
 - `src/store/player.ts` is the single persistent audio engine: cached `HTMLAudioElement`s,
   interactive waveform seek, queue, repeat/shuffle, volume/mute, Media Session API,
   loading/buffering/error retry, A/B side switching preserving playhead, level matching
