@@ -7,9 +7,10 @@ import { player } from "../store/player";
 import Cover from "../components/Cover.vue";
 import VersionRow from "../components/VersionRow.vue";
 
-const release = computed(() => releases[0]);
-const featured = computed(() => (release.value ? getFeaturedVersion(release.value) : null));
+const release = computed(() => releases.find((item) => item.versions.length > 0) ?? releases[0]);
+const featured = computed(() => (release.value ? getFeaturedVersion(release.value) : undefined));
 const featuredKey = computed(() => (release.value && featured.value ? versionKey(release.value.id, featured.value.id) : ""));
+const otherReleases = computed(() => releases.filter((item) => item.id !== release.value?.id));
 const isFeaturedActive = computed(() => player.currentKey === featuredKey.value);
 const isPlayingFeatured = computed(() => isFeaturedActive.value && player.playing);
 
@@ -121,6 +122,33 @@ function playFeatured() {
           :index="index"
           :show-description="true"
         />
+      </div>
+    </section>
+
+    <section v-if="otherReleases.length" class="mt-14 border-t border-line/70 pt-10">
+      <div class="mb-5 flex items-end justify-between gap-4">
+        <div>
+          <div class="font-mono text-[10px] uppercase tracking-[0.18em] text-faint">Catalog</div>
+          <h2 class="mt-1.5 font-display text-[28px] font-semibold tracking-[-0.04em] md:text-[34px]">Latest releases</h2>
+        </div>
+        <a href="#/releases" class="pb-1 text-[12.5px] text-muted transition-colors hover:text-accent">Tất cả releases</a>
+      </div>
+      <div class="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <a
+          v-for="other in otherReleases"
+          :key="other.id"
+          :href="hrefFor({ name: 'release', releaseId: other.id })"
+          class="group"
+        >
+          <div class="aspect-square overflow-hidden rounded-[8px] cover-shadow transition-transform duration-300 group-hover:scale-[1.015]">
+            <Cover :release="other" />
+          </div>
+          <div class="mt-4 flex items-baseline justify-between gap-3">
+            <h3 class="font-display text-[24px] font-semibold leading-none tracking-[-0.04em] transition-colors group-hover:text-accent">{{ other.title }}</h3>
+            <span class="font-mono text-[10px] text-faint">{{ other.year }}</span>
+          </div>
+          <p class="mt-1.5 font-mono text-[10.5px] uppercase tracking-[0.1em] text-muted">{{ other.artist }} · {{ other.versions.length }} phiên bản</p>
+        </a>
       </div>
     </section>
 

@@ -52,7 +52,7 @@ export function getReleaseVersions(releaseId: string): Playable[] {
   return release.versions.map((version) => getPlayable(versionKey(release.id, version.id))!).filter(Boolean);
 }
 
-export function getFeaturedVersion(release: StudioRelease): StudioVersion {
+export function getFeaturedVersion(release: StudioRelease): StudioVersion | undefined {
   return release.versions.find((version) => version.featured) ?? release.versions[0];
 }
 
@@ -63,14 +63,11 @@ export function firstPlayableKey(release: StudioRelease): string | null {
 
 export function defaultComparePair(release: StudioRelease): [string, string] {
   const playable = release.versions.filter((version) => Boolean(version.audio));
+  if (!playable.length) return ["", ""];
   const b = playable.find((version) => version.featured) ?? playable[playable.length - 1];
   const a =
-    playable.filter((version) => version.id !== b?.id && !version.featured).slice(-1)[0] ??
-    playable[0];
-  return [
-    versionKey(release.id, (a ?? b).id),
-    versionKey(release.id, (b ?? a).id),
-  ];
+    playable.filter((version) => version.id !== b.id && !version.featured).slice(-1)[0] ?? playable[0];
+  return [versionKey(release.id, a.id), versionKey(release.id, b.id)];
 }
 
 export function allPlayableVersions(): Playable[] {

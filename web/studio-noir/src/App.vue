@@ -31,7 +31,12 @@ const notFound = computed(() => {
   return "releaseId" in current && !getRelease(current.releaseId);
 });
 
-const accentRelease = computed(() => currentRelease.value ?? releases[0]);
+const accentRelease = computed(
+  () =>
+    currentRelease.value?.versions.length
+      ? currentRelease.value
+      : releases.find((item) => item.versions.length > 0) ?? releases[0],
+);
 
 let accentToken = 0;
 
@@ -109,10 +114,14 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 onMounted(() => {
-  const release = releases[0];
-  if (release && !player.currentKey) {
-    const featured = getFeaturedVersion(release);
-    if (featured?.audio) player.prepareKey(versionKey(release.id, featured.id));
+  if (!player.currentKey) {
+    for (const release of releases) {
+      const featured = getFeaturedVersion(release);
+      if (featured?.audio) {
+        player.prepareKey(versionKey(release.id, featured.id));
+        break;
+      }
+    }
   }
   window.addEventListener("keydown", onKeydown);
 });

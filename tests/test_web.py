@@ -16,12 +16,17 @@ from toikhoi_kit.web import (
     AudioTrack,
     HereNowError,
     PublishResult,
+    SiteSection,
+    add_release,
     add_section_audio,
+    add_version,
     build_site,
     collect_site_files,
     load_site_manifest,
     publish_site,
+    release_identifier,
     save_site_manifest,
+    site_releases,
 )
 
 runner = CliRunner()
@@ -530,3 +535,172 @@ def test_cli_web_build_and_publish_dry_run(tmp_path, monkeypatch):
     assert data["action"] == "update"
     assert data["slug"] == "demo"
     assert data["auth_mode"] == "anonymous"
+
+
+def test_multi_release_manifest_and_versions(tmp_path):
+    manifest = load_site_manifest(_manifest(tmp_path))
+    (tmp_path / "v2.wav").write_bytes(b"RIFF-v2")
+    (tmp_path / "cover2.svg").write_text("<svg/>", encoding="utf-8")
+
+    updated = add_release(
+        manifest,
+        release_id="loi-hua",
+        title="Lời Hứa Ban Mai",
+        year="2026",
+        artwork="cover2.svg",
+    )
+    updated = add_version(
+        updated,
+        release_id="loi-hua",
+        version=SiteSection(
+            id="v1",
+            title="Demo",
+            changelog=["First cut"],
+            audio=[AudioTrack(label="Final", file="v2.wav", kind="final")],
+        ),
+        featured=True,
+    )
+    saved = save_site_manifest(updated, tmp_path / "multi.yaml")
+    reloaded = load_site_manifest(saved)
+    assert [release_identifier(release) for release in site_releases(reloaded)] == [
+        "test-show",
+        "loi-hua",
+    ]
+
+    out = tmp_path / "dist"
+    result = build_site(reloaded, source_dir=tmp_path, out_dir=out)
+    assert result.sections == 3
+    data = _studio_data((out / "index.html").read_text(encoding="utf-8"))
+    assert [release["id"] for release in data["releases"]] == ["test-show", "loi-hua"]
+    first, second = data["releases"]
+    assert first["versions"][0]["audio"] == "audio/test-show-v1-1-beat.wav"
+    assert second["artwork"] == "assets/loi-hua-artwork.svg"
+    assert second["versions"][0]["audio"] == "audio/loi-hua-v1-1-final.wav"
+    assert second["versions"][0]["featured"] is True
+    assert second["versions"][0]["changelog"] == ["First cut"]
+    assert (out / "audio" / "loi-hua-v1-1-final.wav").read_bytes() == b"RIFF-v2"
+
+    with pytest.raises(ValueError, match="already exists"):
+        add_release(reloaded, release_id="loi-hua", title="Duplicate")
+    with pytest.raises(ValueError, match="version already exists"):
+        add_version(
+            reloaded,
+            release_id="loi-hua",
+            version=SiteSection(id="v1", title="Duplicate"),
+        )
+    with pytest.raises(ValueError, match="release not found"):
+        add_version(
+            reloaded,
+            release_id="missing",
+            version=SiteSection(id="v2", title="Missing"),
+        )
+
+
+def test_add_version_to_legacy_release(tmp_path):
+    manifest = load_site_manifest(_manifest(tmp_path))
+    updated = add_version(
+        manifest,
+        release_id="test-show",
+        version=SiteSection(id="v3", title="Alt mix", subtitle="New"),
+        featured=True,
+    )
+    assert [section.id for section in updated.sections] == ["v1", "v2", "v3"]
+    assert updated.sections[0].featured is False
+    assert updated.sections[2].featured is True
+    assert updated.releases == []
+
+
+def test_cli_web_release_and_version_add_rebuilds_site(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("HERENOW_API_KEY", raising=False)
+    manifest = _manifest(tmp_path)
+    site_dir = tmp_path / "site"
+    build_site(load_site_manifest(manifest), source_dir=tmp_path, out_dir=site_dir)
+    (tmp_path / "new.wav").write_bytes(b"RIFF-new")
+
+    dry = runner.invoke(
+        app,
+        [
+            "web",
+            "release",
+            "add",
+            str(manifest),
+            "loi-hua",
+            "--title",
+            "Lời Hứa Ban Mai",
+            "--artist",
+            "ToiKhoi",
+            "--year",
+            "2026",
+            "--dry-run",
+            "--json",
+        ],
+    )
+    assert dry.exit_code == 0, dry.stdout + dry.stderr
+    dry_data = json.loads(dry.stdout)["data"]
+    assert dry_data["dry_run"] is True
+    assert dry_data["release_id"] == "loi-hua"
+    assert "loi-hua" not in manifest.read_text(encoding="utf-8")
+
+    added = runner.invoke(
+        app,
+        [
+            "web",
+            "release",
+            "add",
+            str(manifest),
+            "loi-hua",
+            "--title",
+            "Lời Hứa Ban Mai",
+            "--artist",
+            "ToiKhoi",
+            "--year",
+            "2026",
+            "--json",
+        ],
+    )
+    assert added.exit_code == 0, added.stdout + added.stderr
+    added_data = json.loads(added.stdout)["data"]
+    assert added_data["releases"] == 2
+    assert added_data["rebuilt"] is True
+    reloaded = load_site_manifest(manifest)
+    assert [release_identifier(release) for release in reloaded.releases] == [
+        "test-show",
+        "loi-hua",
+    ]
+
+    version = runner.invoke(
+        app,
+        [
+            "web",
+            "version",
+            "add",
+            str(manifest),
+            "loi-hua",
+            "v1",
+            "--title",
+            "Demo",
+            "--audio",
+            "Final=new.wav",
+            "--featured",
+            "--changelog",
+            "First cut",
+            "--loudness-lufs=-17.5",
+            "--json",
+        ],
+    )
+    assert version.exit_code == 0, version.stdout + version.stderr
+    version_data = json.loads(version.stdout)["data"]
+    assert version_data["release_id"] == "loi-hua"
+    assert version_data["version_id"] == "v1"
+    assert version_data["sections"] == 3
+    assert "audio/loi-hua-v1-1-final.wav" in version_data["audio_files"]
+    assert (site_dir / "audio" / "loi-hua-v1-1-final.wav").read_bytes() == b"RIFF-new"
+
+    data = _studio_data((site_dir / "index.html").read_text(encoding="utf-8"))
+    assert [release["id"] for release in data["releases"]] == ["test-show", "loi-hua"]
+    new_version = data["releases"][1]["versions"][0]
+    assert new_version["title"] == "Demo"
+    assert new_version["featured"] is True
+    assert new_version["changelog"] == ["First cut"]
+    assert new_version["loudnessLufs"] == -17.5

@@ -11,12 +11,12 @@ import type { StudioRelease } from "../types";
 const props = defineProps<{ release: StudioRelease }>();
 
 const featured = computed(() => getFeaturedVersion(props.release));
-const featuredKey = computed(() => versionKey(props.release.id, featured.value.id));
+const featuredKey = computed(() => (featured.value ? versionKey(props.release.id, featured.value.id) : ""));
 const isFeaturedActive = computed(() => player.currentKey === featuredKey.value);
 const isPlaying = computed(() => isFeaturedActive.value && player.playing);
 
 function playLatest() {
-  if (!featured.value.audio) return;
+  if (!featured.value?.audio) return;
   if (isFeaturedActive.value) player.togglePlay();
   else player.playKey(featuredKey.value);
 }
@@ -53,8 +53,10 @@ function playLatest() {
           <div class="font-display text-[21px] font-semibold tracking-[-0.03em]">{{ release.title }}</div>
           <div class="mt-1 text-[13px] text-muted">{{ release.artist }}</div>
           <button
+            v-if="featured"
             type="button"
-            class="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 font-display text-[12.5px] font-semibold text-on-accent transition-all hover:brightness-105 active:scale-[0.98]"
+            class="mt-4 inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 font-display text-[12.5px] font-semibold text-on-accent transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+            :disabled="!featured.audio"
             @click="playLatest"
           >
             <Pause v-if="isPlaying" :size="14" fill="currentColor" />

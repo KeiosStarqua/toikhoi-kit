@@ -18,6 +18,16 @@ web_app = typer.Typer(
     no_args_is_help=True,
     help="Studio Noir static music release sites (player, A/B compare, lyrics) and here.now hosting.",
 )
+release_app = typer.Typer(
+    no_args_is_help=True,
+    help="Register new songs/releases in a site manifest.",
+)
+version_app = typer.Typer(
+    no_args_is_help=True,
+    help="Register new versions under a release.",
+)
+web_app.add_typer(release_app, name="release")
+web_app.add_typer(version_app, name="version")
 
 
 def _load_manifest(path: Path) -> Any:
@@ -237,6 +247,7 @@ def web_add_audio_impl(
     manifest_path: Path,
     *,
     section_id: str,
+    release_id: str | None = None,
     audio: list[str],
     title: str | None = None,
     subtitle: str | None = None,
@@ -261,6 +272,7 @@ def web_add_audio_impl(
     try:
         updated = add_section_audio(
             manifest,
+            release_id=release_id,
             section_id=section_id,
             tracks=tracks,
             title=title,
@@ -277,6 +289,7 @@ def web_add_audio_impl(
         "manifest": str(manifest_path.resolve()),
         "site_dir": str(site_dir.resolve()),
         "section_id": section_id,
+        "release_id": release_id,
         "slug": resolved_slug,
         "tracks": [track.model_dump(exclude_none=True) for track in tracks],
     }
@@ -399,6 +412,10 @@ def web_add_audio(
             help="Track spec 'LABEL=PATH' or 'KIND:LABEL=PATH' (relative to current directory).",
         ),
     ],
+    release_id: Annotated[
+        str | None,
+        typer.Option("--release-id", help="Target release id for multi-release manifests."),
+    ] = None,
     title: Annotated[
         str | None, typer.Option("--title", help="Title for a new section (or rename).")
     ] = None,
@@ -437,6 +454,7 @@ def web_add_audio(
         lambda: web_add_audio_impl(
             manifest,
             section_id=section_id,
+            release_id=release_id,
             audio=audio,
             title=title,
             subtitle=subtitle,
@@ -449,6 +467,330 @@ def web_add_audio(
             claim_token=claim_token,
             overwrite=overwrite,
             folder=folder,
+            dry_run=dry_run,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+def _manifest_asset_path(raw: str, manifest_dir: Path) -> str:
+    path = Path(raw).expanduser().resolve()
+    if not path.is_file():
+        raise CLIError(f"file not found: {path}", ExitCode.NOT_FOUND)
+    return Path(os.path.relpath(path, manifest_dir.resolve())).as_posix()
+
+
+def _parse_pair_spec(spec: str, separator: str, field: str) -> tuple[str, str]:
+    if separator not in spec:
+        raise CLIError(
+            f"invalid {field} spec (expected 'A{separator}B'): {spec}", ExitCode.VALIDATION
+        )
+    left, right = spec.split(separator, 1)
+    if not left.strip() or not right.strip():
+        raise CLIError(f"invalid {field} spec: {spec}", ExitCode.VALIDATION)
+    return left.strip(), right.strip()
+
+
+def _rebuild_edited_site(manifest: Any, manifest_path: Path, out: Path | None) -> Any | None:
+    from ...web.site import build_site
+
+    site_dir = out or (manifest_path.parent / "site")
+    if out is None and not (site_dir / "index.html").is_file():
+        return None
+    return build_site(manifest, source_dir=manifest_path.parent, out_dir=site_dir, force=True)
+
+
+def _append_build_result(data: dict[str, Any], built: Any | None) -> None:
+    data["rebuilt"] = built is not None
+    if built is not None:
+        data["site_dir"] = str(built.site_dir)
+        data["index"] = str(built.index)
+        data["sections"] = built.sections
+        data["audio_files"] = list(built.audio_files)
+
+
+def web_release_add_impl(
+    manifest_path: Path,
+    *,
+    release_id: str,
+    title: str,
+    artist: str | None = None,
+    release_type: str | None = None,
+    year: str | None = None,
+    release_date: str | None = None,
+    bpm: int | None = None,
+    key: str | None = None,
+    duration: str | None = None,
+    subtitle: str | None = None,
+    story: str | None = None,
+    artwork: str | None = None,
+    accent: str | None = None,
+    credits: list[str] | None = None,
+    links: list[str] | None = None,
+    out: Path | None = None,
+    dry_run: bool = False,
+) -> CommandResult:
+    """Register a new release/song in a manifest, optionally rebuilding an existing site."""
+    from ...web.site import add_release, save_site_manifest
+
+    require_path(manifest_path, kind="file", label="site manifest")
+    if not release_id.strip():
+        raise CLIError("release id cannot be empty", ExitCode.VALIDATION)
+    manifest = _load_manifest(manifest_path)
+    fields: dict[str, Any] = {
+        "release_type": release_type,
+        "year": year,
+        "release_date": release_date,
+        "bpm": bpm,
+        "key": key,
+        "duration": duration,
+        "subtitle": subtitle,
+        "story": story,
+        "artwork": _manifest_asset_path(artwork, manifest_path.parent) if artwork else None,
+        "accent": accent,
+    }
+    if credits:
+        fields["credits"] = [
+            {"role": role, "name": name}
+            for role, name in (_parse_pair_spec(spec, "=", "credit") for spec in credits)
+        ]
+    if links:
+        fields["links"] = [
+            {"label": label, "url": url}
+            for label, url in (_parse_pair_spec(spec, "=", "link") for spec in links)
+        ]
+    try:
+        updated = add_release(
+            manifest,
+            release_id=release_id,
+            title=title,
+            artist=artist,
+            **{key_name: value for key_name, value in fields.items() if value is not None},
+        )
+    except ValueError as exc:
+        raise CLIError(str(exc), ExitCode.VALIDATION) from exc
+
+    data: dict[str, Any] = {
+        "manifest": str(manifest_path.resolve()),
+        "release_id": release_id,
+        "title": title,
+        "releases": len(updated.releases),
+    }
+    if dry_run:
+        data["dry_run"] = True
+        return CommandResult(
+            data=data,
+            human=[
+                f"Dry run: add release '{release_id}': {title}",
+                f"manifest: {manifest_path}",
+                "manifest not modified",
+            ],
+        )
+    save_site_manifest(updated, manifest_path)
+    built = _rebuild_edited_site(updated, manifest_path, out)
+    _append_build_result(data, built)
+    human = [
+        f"Added release '{release_id}': {title}",
+        f"Built site: {built.index}" if built else "Manifest saved (run `tk web build` to render)",
+    ]
+    return CommandResult(data=data, human=human, artifacts=[str(built.index)] if built else [])
+
+
+def web_version_add_impl(
+    manifest_path: Path,
+    *,
+    release_id: str,
+    version_id: str,
+    title: str,
+    audio: list[str] | None = None,
+    subtitle: str | None = None,
+    description: str | None = None,
+    badge: str | None = None,
+    featured: bool = False,
+    chips: list[str] | None = None,
+    changelog: list[str] | None = None,
+    loudness_lufs: float | None = None,
+    released: str | None = None,
+    duration: str | None = None,
+    out: Path | None = None,
+    dry_run: bool = False,
+) -> CommandResult:
+    """Register a new version under a release, optionally rebuilding an existing site."""
+    from ...web.site import SiteSection, add_version, save_site_manifest
+
+    require_path(manifest_path, kind="file", label="site manifest")
+    if not version_id.strip():
+        raise CLIError("version id cannot be empty", ExitCode.VALIDATION)
+    manifest = _load_manifest(manifest_path)
+    tracks = [_parse_audio_spec(spec, manifest_path.parent) for spec in (audio or [])]
+    version = SiteSection(
+        id=version_id,
+        title=title,
+        subtitle=subtitle,
+        description=description,
+        badge=badge,
+        featured=featured,
+        chips=list(chips or []),
+        audio=tracks,
+        changelog=list(changelog or []),
+        loudness_lufs=loudness_lufs,
+        released=released,
+        duration=duration,
+    )
+    try:
+        updated = add_version(manifest, release_id=release_id, version=version, featured=featured)
+    except ValueError as exc:
+        raise CLIError(str(exc), ExitCode.VALIDATION) from exc
+
+    data: dict[str, Any] = {
+        "manifest": str(manifest_path.resolve()),
+        "release_id": release_id,
+        "version_id": version_id,
+        "title": title,
+        "tracks": [track.model_dump(exclude_none=True) for track in tracks],
+    }
+    if dry_run:
+        data["dry_run"] = True
+        return CommandResult(
+            data=data,
+            human=[
+                f"Dry run: add version '{version_id}' to '{release_id}': {title}",
+                f"tracks: {len(tracks)}, featured: {'yes' if featured else 'no'}",
+                "manifest not modified",
+            ],
+        )
+    save_site_manifest(updated, manifest_path)
+    built = _rebuild_edited_site(updated, manifest_path, out)
+    _append_build_result(data, built)
+    human = [
+        f"Added version '{version_id}' to release '{release_id}': {title}",
+        f"Built site: {built.index}" if built else "Manifest saved (run `tk web build` to render)",
+    ]
+    return CommandResult(data=data, human=human, artifacts=[str(built.index)] if built else [])
+
+
+@release_app.command("add")
+def web_release_add(
+    manifest: Annotated[Path, typer.Argument(help="YAML/JSON site manifest.")],
+    release_id: Annotated[str, typer.Argument(help="Release slug/id, e.g. kham-pha.")],
+    title: Annotated[str, typer.Option("--title", help="Release title.")],
+    artist: Annotated[str | None, typer.Option("--artist", help="Release artist.")] = None,
+    release_type: Annotated[
+        str | None, typer.Option("--type", help="Release type (Single, EP, Album).")
+    ] = None,
+    year: Annotated[str | None, typer.Option("--year", help="Release year.")] = None,
+    release_date: Annotated[
+        str | None, typer.Option("--release-date", help="Release date label.")
+    ] = None,
+    bpm: Annotated[int | None, typer.Option("--bpm", help="Tempo in BPM.")] = None,
+    key: Annotated[str | None, typer.Option("--key", help="Musical key.")] = None,
+    duration: Annotated[str | None, typer.Option("--duration", help="Runtime label.")] = None,
+    subtitle: Annotated[
+        str | None, typer.Option("--subtitle", help="Short tagline / description.")
+    ] = None,
+    story: Annotated[str | None, typer.Option("--story", help="Long release story.")] = None,
+    artwork: Annotated[
+        str | None, typer.Option("--artwork", help="Local artwork file or URL.")
+    ] = None,
+    accent: Annotated[str | None, typer.Option("--accent", help="Fallback accent color.")] = None,
+    credits: Annotated[
+        list[str] | None,
+        typer.Option("--credit", help="Credit spec 'Role=Name' (repeatable)."),
+    ] = None,
+    links: Annotated[
+        list[str] | None,
+        typer.Option("--link", help="Link spec 'Label=URL' (repeatable)."),
+    ] = None,
+    out: OptionalOutput = None,
+    dry_run: DryRunOption = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Register a new song/release in a manifest (rebuilds existing site/ automatically)."""
+    run_command(
+        "web release add",
+        lambda: web_release_add_impl(
+            manifest,
+            release_id=release_id,
+            title=title,
+            artist=artist,
+            release_type=release_type,
+            year=year,
+            release_date=release_date,
+            bpm=bpm,
+            key=key,
+            duration=duration,
+            subtitle=subtitle,
+            story=story,
+            artwork=artwork,
+            accent=accent,
+            credits=credits,
+            links=links,
+            out=out,
+            dry_run=dry_run,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@version_app.command("add")
+def web_version_add(
+    manifest: Annotated[Path, typer.Argument(help="YAML/JSON site manifest.")],
+    release_id: Annotated[str, typer.Argument(help="Release slug/id, e.g. kham-pha.")],
+    version_id: Annotated[str, typer.Argument(help="Version id, e.g. v7.")],
+    title: Annotated[str, typer.Option("--title", help="Version title.")],
+    audio: Annotated[
+        list[str] | None,
+        typer.Option("--audio", help="Track spec 'LABEL=PATH' or 'KIND:LABEL=PATH' (repeatable)."),
+    ] = None,
+    subtitle: Annotated[str | None, typer.Option("--subtitle", help="Version subtitle.")] = None,
+    description: Annotated[
+        str | None, typer.Option("--description", help="Version description.")
+    ] = None,
+    badge: Annotated[str | None, typer.Option("--badge", help="Version badge.")] = None,
+    featured: Annotated[
+        bool, typer.Option("--featured", help="Mark as the current/featured version.")
+    ] = False,
+    chips: Annotated[
+        list[str] | None, typer.Option("--chip", help="Metadata chip (repeatable).")
+    ] = None,
+    changelog: Annotated[
+        list[str] | None,
+        typer.Option("--changelog", help="Changelog bullet for A/B compare (repeatable)."),
+    ] = None,
+    loudness_lufs: Annotated[
+        float | None, typer.Option("--loudness-lufs", help="Integrated loudness in LUFS.")
+    ] = None,
+    released: Annotated[str | None, typer.Option("--released", help="Release date label.")] = None,
+    duration: Annotated[
+        str | None, typer.Option("--duration", help="Version duration label.")
+    ] = None,
+    out: OptionalOutput = None,
+    dry_run: DryRunOption = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Register a new version/alternate mix under a release (optionally with audio)."""
+    run_command(
+        "web version add",
+        lambda: web_version_add_impl(
+            manifest,
+            release_id=release_id,
+            version_id=version_id,
+            title=title,
+            audio=audio,
+            subtitle=subtitle,
+            description=description,
+            badge=badge,
+            featured=featured,
+            chips=chips,
+            changelog=changelog,
+            loudness_lufs=loudness_lufs,
+            released=released,
+            duration=duration,
+            out=out,
             dry_run=dry_run,
         ),
         fmt=fmt,

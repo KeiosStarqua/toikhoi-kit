@@ -6,7 +6,7 @@ import Cover from "../components/Cover.vue";
 
 function latestLabel(release: (typeof releases)[number]): string {
   const featured = getFeaturedVersion(release);
-  return featured ? `${featured.id} — ${featured.title}` : "";
+  return featured ? `${featured.id} — ${featured.title}` : "Chưa có phiên bản";
 }
 </script>
 

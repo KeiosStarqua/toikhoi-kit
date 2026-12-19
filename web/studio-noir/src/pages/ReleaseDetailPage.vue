@@ -23,7 +23,7 @@ import type { StudioRelease } from "../types";
 const props = defineProps<{ release: StudioRelease }>();
 
 const featured = computed(() => getFeaturedVersion(props.release));
-const featuredKey = computed(() => versionKey(props.release.id, featured.value.id));
+const featuredKey = computed(() => (featured.value ? versionKey(props.release.id, featured.value.id) : ""));
 const isFeaturedActive = computed(() => player.currentKey === featuredKey.value);
 const isPlayingFeatured = computed(() => isFeaturedActive.value && player.playing);
 const isFavorite = computed(() => library.favorites.includes(props.release.id));
@@ -31,7 +31,7 @@ const compareHref = computed(() => hrefFor({ name: "compare", releaseId: props.r
 const copied = ref(false);
 
 function playFeatured() {
-  if (!featured.value.audio) return;
+  if (!featured.value?.audio) return;
   if (isFeaturedActive.value) player.togglePlay();
   else player.playKey(featuredKey.value);
 }
@@ -83,8 +83,10 @@ async function share() {
 
         <div class="mt-7 flex flex-wrap items-center gap-2.5">
           <button
+            v-if="featured"
             type="button"
-            class="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 font-display text-[13.5px] font-semibold text-on-accent transition-all hover:brightness-105 active:scale-[0.98]"
+            class="inline-flex h-11 items-center gap-2 rounded-full bg-accent px-5 font-display text-[13.5px] font-semibold text-on-accent transition-all hover:brightness-105 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
+            :disabled="!featured.audio"
             @click="playFeatured"
           >
             <Pause v-if="isPlayingFeatured" :size="16" fill="currentColor" />

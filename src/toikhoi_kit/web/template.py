@@ -7,29 +7,32 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from .site import SiteManifest
+    from .site import ReleaseManifest, SiteManifest
 
 _TEMPLATE_PATH = Path(__file__).with_name("studio_template.html")
 _DATA_MARKER = '<script id="studio-data" type="application/json">null</script>'
 
 
-def build_site_data(
-    manifest: SiteManifest,
-    audio_srcs: dict[tuple[int, int], str],
-    *,
-    artwork_src: str | None = None,
+def _release_payload(
+    release: ReleaseManifest,
+    release_id: str,
+    audio_srcs: dict[tuple[int, int, int], str],
+    release_index: int,
+    artwork_src: str | None,
 ) -> dict[str, Any]:
-    """Build the JSON payload consumed by the Studio Noir frontend."""
-    from .site import _ascii_slug
-
-    release_id = (manifest.release_id or "").strip() or _ascii_slug(manifest.title, "release")
-
     versions: list[dict[str, Any]] = []
-    for i, section in enumerate(manifest.sections):
+    for i, section in enumerate(release.sections):
+        from .site import _ascii_slug
+
         anchor = _ascii_slug(section.id or f"v{i + 1}", f"section-{i + 1}")
-        primary_index = next((j for j in range(len(section.audio)) if (i, j) in audio_srcs), None)
+        primary_index = next(
+            (j for j in range(len(section.audio)) if (release_index, i, j) in audio_srcs),
+            None,
+        )
         primary_track = section.audio[primary_index] if primary_index is not None else None
-        primary_src = audio_srcs.get((i, primary_index)) if primary_index is not None else None
+        primary_src = (
+            audio_srcs.get((release_index, i, primary_index)) if primary_index is not None else None
+        )
         version: dict[str, Any] = {
             "id": anchor,
             "number": anchor,
@@ -47,8 +50,8 @@ def build_site_data(
             version["badge"] = section.badge
         if section.featured:
             version["featured"] = True
-        if section.duration or manifest.duration:
-            version["duration"] = section.duration or manifest.duration
+        if section.duration or release.duration:
+            version["duration"] = section.duration or release.duration
         if section.loudness_lufs is not None:
             version["loudnessLufs"] = section.loudness_lufs
         if section.released:
@@ -62,12 +65,8 @@ def build_site_data(
         versions.append(version)
 
     lyrics: list[dict[str, Any]] = []
-    for index, line in enumerate(manifest.lyrics, start=1):
-        lyric: dict[str, Any] = {"text": line.text}
-        if line.id is not None:
-            lyric["id"] = line.id
-        else:
-            lyric["id"] = index
+    for index, line in enumerate(release.lyrics, start=1):
+        lyric: dict[str, Any] = {"text": line.text, "id": line.id if line.id is not None else index}
         if line.start_ms is not None:
             lyric["startMs"] = line.start_ms
         if line.end_ms is not None:
@@ -85,26 +84,26 @@ def build_site_data(
         lyrics.append(lyric)
 
     notes: list[dict[str, Any]] = []
-    for note in manifest.notes:
+    for note in release.notes:
         note_data: dict[str, Any] = {"title": note.title, "body": note.body}
         if note.date:
             note_data["date"] = note.date
         notes.append(note_data)
 
-    release: dict[str, Any] = {
+    payload: dict[str, Any] = {
         "id": release_id,
-        "title": manifest.title,
-        "artist": manifest.artist,
-        "type": manifest.release_type,
-        "year": manifest.year or "",
+        "title": release.title,
+        "artist": release.artist,
+        "type": release.release_type,
+        "year": release.year or "",
         "artwork": artwork_src,
-        "accent": manifest.accent or "#739F8E",
-        "description": manifest.subtitle or "",
-        "story": manifest.story or "",
-        "credits": [{"role": credit.role, "name": credit.name} for credit in manifest.credits],
+        "accent": release.accent or "#739F8E",
+        "description": release.subtitle or "",
+        "story": release.story or "",
+        "credits": [{"role": credit.role, "name": credit.name} for credit in release.credits],
         "lyrics": lyrics,
         "notes": notes,
-        "links": [{"label": link.label, "url": link.url} for link in manifest.links],
+        "links": [{"label": link.label, "url": link.url} for link in release.links],
         "regions": [
             {
                 "id": region.id,
@@ -112,38 +111,62 @@ def build_site_data(
                 "startSec": region.start_sec,
                 "endSec": region.end_sec,
             }
-            for region in manifest.regions
+            for region in release.regions
         ],
         "versions": versions,
     }
-    if manifest.release_date:
-        release["releaseDate"] = manifest.release_date
-    if manifest.bpm is not None:
-        release["bpm"] = manifest.bpm
-    if manifest.key:
-        release["key"] = manifest.key
-    if manifest.duration:
-        release["duration"] = manifest.duration
+    if release.release_date:
+        payload["releaseDate"] = release.release_date
+    if release.bpm is not None:
+        payload["bpm"] = release.bpm
+    if release.key:
+        payload["key"] = release.key
+    if release.duration:
+        payload["duration"] = release.duration
+    return payload
+
+
+def build_site_data(
+    manifest: SiteManifest,
+    audio_srcs: dict[tuple[int, int, int], str],
+    *,
+    artwork_srcs: dict[int, str] | None = None,
+) -> dict[str, Any]:
+    """Build the JSON payload consumed by the Studio Noir frontend."""
+    from .site import release_identifier, site_releases
+
+    releases = site_releases(manifest)
+    artworks = artwork_srcs or {}
+    release_payloads: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, release in enumerate(releases):
+        release_id = release_identifier(release)
+        if release_id in seen:
+            raise ValueError(f"duplicate release id: {release_id}")
+        seen.add(release_id)
+        release_payloads.append(
+            _release_payload(release, release_id, audio_srcs, index, artworks.get(index))
+        )
 
     site: dict[str, Any] = {"title": manifest.title}
     if manifest.eyebrow:
         site["eyebrow"] = manifest.eyebrow
     if manifest.subtitle:
         site["subtitle"] = manifest.subtitle
-    return {"site": site, "releases": [release]}
+    return {"site": site, "releases": release_payloads}
 
 
 def render_site_html(
     manifest: SiteManifest,
-    audio_srcs: dict[tuple[int, int], str],
+    audio_srcs: dict[tuple[int, int, int], str],
     *,
-    artwork_src: str | None = None,
+    artwork_srcs: dict[int, str] | None = None,
 ) -> str:
-    """Render the bundled Studio Noir single-file app with this release's data."""
+    """Render the bundled Studio Noir single-file app with this site's data."""
     template = _TEMPLATE_PATH.read_text(encoding="utf-8")
     if _DATA_MARKER not in template:
         raise RuntimeError("bundled Studio Noir template is missing the data marker")
-    data = build_site_data(manifest, audio_srcs, artwork_src=artwork_src)
+    data = build_site_data(manifest, audio_srcs, artwork_srcs=artwork_srcs)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     payload = payload.replace("</", "<\\/")
     script = f'<script id="studio-data" type="application/json">{payload}</script>'

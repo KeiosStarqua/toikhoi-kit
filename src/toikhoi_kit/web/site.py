@@ -16,6 +16,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from .template import render_site_html
 
 
+def _ascii_slug(value: str, fallback: str) -> str:
+    normalized = unicodedata.normalize("NFKD", value)
+    ascii_text = normalized.encode("ascii", "ignore").decode("ascii").lower()
+    cleaned = "".join(ch if ch.isalnum() else "-" for ch in ascii_text)
+    cleaned = "-".join(part for part in cleaned.split("-") if part)
+    return cleaned or fallback
+
+
 class AudioTrack(BaseModel):
     """One playable audio item inside a release version."""
 
@@ -116,22 +124,17 @@ class CompareRegion(BaseModel):
     end_sec: float = Field(ge=0)
 
 
-class SiteManifest(BaseModel):
-    """YAML/JSON manifest describing a Studio Noir music release site."""
+class ReleaseManifest(BaseModel):
+    """One release (song) with its metadata, credits, lyrics and version sections."""
 
     model_config = ConfigDict(extra="forbid")
 
     title: str
-    eyebrow: str | None = None
-    subtitle: str | None = None
-    meta: list[str] = Field(default_factory=list)
-    footer: str | None = None
-    lang: str = "vi"
-    sections: list[SiteSection] = Field(min_length=1)
     artist: str = "ToiKhoi"
     release_id: str | None = None
     artwork: str | None = None
     accent: str | None = None
+    subtitle: str | None = None
     release_type: str = "Single"
     year: str | None = None
     release_date: str | None = None
@@ -144,6 +147,48 @@ class SiteManifest(BaseModel):
     notes: list[ProductionNote] = Field(default_factory=list)
     links: list[SocialLink] = Field(default_factory=list)
     regions: list[CompareRegion] = Field(default_factory=list)
+    sections: list[SiteSection] = Field(default_factory=list)
+
+
+class SiteManifest(ReleaseManifest):
+    """YAML/JSON manifest: a single release or a multi-release site.
+
+    A legacy manifest keeps release fields + top-level ``sections``. A multi-release
+    manifest has top-level site fields plus a ``releases`` list.
+    """
+
+    eyebrow: str | None = None
+    meta: list[str] = Field(default_factory=list)
+    footer: str | None = None
+    lang: str = "vi"
+    releases: list[ReleaseManifest] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _has_releases(self) -> SiteManifest:
+        if self.sections and self.releases:
+            raise ValueError("manifest cannot define both top-level 'sections' and 'releases'")
+        if not self.sections and not self.releases:
+            raise ValueError("manifest needs 'sections' or 'releases'")
+        seen: set[str] = set()
+        for release in self.releases:
+            ident = release_identifier(release)
+            if ident in seen:
+                raise ValueError(f"duplicate release id: {ident}")
+            seen.add(ident)
+        return self
+
+
+def release_identifier(release: ReleaseManifest) -> str:
+    """Return the URL-safe release id derived from release_id or title."""
+    return _ascii_slug(release.release_id or release.title, "release")
+
+
+def site_releases(manifest: SiteManifest) -> list[ReleaseManifest]:
+    """Return all releases; legacy single-release manifests become a one-item list."""
+    if manifest.releases:
+        return list(manifest.releases)
+    payload = manifest.model_dump(include=set(ReleaseManifest.model_fields.keys()))
+    return [ReleaseManifest.model_validate(payload)]
 
 
 @dataclass
@@ -196,8 +241,12 @@ def save_site_manifest(manifest: SiteManifest, path: str | Path) -> Path:
     return manifest_path
 
 
-def add_section_audio(
-    manifest: SiteManifest,
+def _version_anchor(section: SiteSection, index: int) -> str:
+    return _ascii_slug(section.id or f"v{index + 1}", f"section-{index + 1}")
+
+
+def _update_sections(
+    sections: list[SiteSection],
     *,
     section_id: str,
     tracks: list[AudioTrack],
@@ -205,11 +254,8 @@ def add_section_audio(
     subtitle: str | None = None,
     description: str | None = None,
     badge: str | None = None,
-) -> SiteManifest:
-    """Append tracks to a section, creating the section if its id is new."""
-    if not tracks:
-        raise ValueError("at least one audio track is required")
-    for index, section in enumerate(manifest.sections):
+) -> list[SiteSection]:
+    for index, section in enumerate(sections):
         anchor = _ascii_slug(section.id or f"section-{index + 1}", f"section-{index + 1}")
         if section.id == section_id or anchor == section_id:
             update: dict[str, Any] = {"audio": [*section.audio, *tracks]}
@@ -222,10 +268,7 @@ def add_section_audio(
                 if value is not None:
                     update[key] = value
             new_section = section.model_copy(update=update)
-            sections = [
-                new_section if i == index else item for i, item in enumerate(manifest.sections)
-            ]
-            return manifest.model_copy(update={"sections": sections})
+            return [new_section if i == index else item for i, item in enumerate(sections)]
     if not title:
         raise ValueError(f"section '{section_id}' is new; pass a title")
     created = SiteSection(
@@ -236,24 +279,182 @@ def add_section_audio(
         badge=badge,
         audio=list(tracks),
     )
-    return manifest.model_copy(update={"sections": [*manifest.sections, created]})
+    return [*sections, created]
 
 
-def _ascii_slug(value: str, fallback: str) -> str:
-    normalized = unicodedata.normalize("NFKD", value)
-    ascii_text = normalized.encode("ascii", "ignore").decode("ascii").lower()
-    cleaned = "".join(ch if ch.isalnum() else "-" for ch in ascii_text)
-    cleaned = "-".join(part for part in cleaned.split("-") if part)
-    return cleaned or fallback
+def add_section_audio(
+    manifest: SiteManifest,
+    *,
+    release_id: str | None = None,
+    section_id: str,
+    tracks: list[AudioTrack],
+    title: str | None = None,
+    subtitle: str | None = None,
+    description: str | None = None,
+    badge: str | None = None,
+) -> SiteManifest:
+    """Append tracks to a version section, creating the section if its id is new."""
+    if not tracks:
+        raise ValueError("at least one audio track is required")
+    if manifest.releases:
+        if release_id is None:
+            if len(manifest.releases) != 1:
+                raise ValueError("manifest has multiple releases; pass release_id")
+            target_index = 0
+        else:
+            wanted = _ascii_slug(release_id, release_id)
+            target_index = next(
+                (
+                    i
+                    for i, release in enumerate(manifest.releases)
+                    if release_identifier(release) == wanted or release.release_id == release_id
+                ),
+                -1,
+            )
+            if target_index < 0:
+                raise ValueError(f"release not found: {release_id}")
+        target = manifest.releases[target_index]
+        updated = target.model_copy(
+            update={
+                "sections": _update_sections(
+                    target.sections,
+                    section_id=section_id,
+                    tracks=tracks,
+                    title=title,
+                    subtitle=subtitle,
+                    description=description,
+                    badge=badge,
+                )
+            }
+        )
+        releases = list(manifest.releases)
+        releases[target_index] = updated
+        return manifest.model_copy(update={"releases": releases})
+
+    sections = _update_sections(
+        manifest.sections,
+        section_id=section_id,
+        tracks=tracks,
+        title=title,
+        subtitle=subtitle,
+        description=description,
+        badge=badge,
+    )
+    return manifest.model_copy(update={"sections": sections})
 
 
-def _copy_artwork(manifest: SiteManifest, source: Path, output: Path) -> str | None:
-    if not manifest.artwork:
+def add_release(
+    manifest: SiteManifest,
+    *,
+    release_id: str,
+    title: str,
+    artist: str | None = None,
+    **fields: Any,
+) -> SiteManifest:
+    """Register a new song/release; converts a legacy single-release manifest to multi-release."""
+    allowed = {
+        "artwork",
+        "accent",
+        "subtitle",
+        "release_type",
+        "year",
+        "release_date",
+        "bpm",
+        "key",
+        "duration",
+        "story",
+        "credits",
+        "lyrics",
+        "notes",
+        "links",
+        "regions",
+    }
+    unknown = sorted(set(fields) - allowed)
+    if unknown:
+        raise ValueError(f"unknown release field(s): {', '.join(unknown)}")
+    payload = {key: value for key, value in fields.items() if value is not None}
+    new_release = ReleaseManifest(
+        release_id=release_id,
+        title=title,
+        artist=artist or "ToiKhoi",
+        **payload,
+    )
+    if manifest.releases:
+        new_ident = release_identifier(new_release)
+        if any(release_identifier(release) == new_ident for release in manifest.releases):
+            raise ValueError(f"release already exists: {new_ident}")
+        return manifest.model_copy(update={"releases": [*manifest.releases, new_release]})
+    existing = site_releases(manifest)[0]
+    if release_identifier(existing) == release_identifier(new_release):
+        raise ValueError(f"release already exists: {release_identifier(new_release)}")
+    return SiteManifest(
+        title=manifest.title,
+        eyebrow=manifest.eyebrow,
+        subtitle=manifest.subtitle,
+        meta=manifest.meta,
+        footer=manifest.footer,
+        lang=manifest.lang,
+        releases=[existing, new_release],
+        sections=[],
+    )
+
+
+def add_version(
+    manifest: SiteManifest,
+    *,
+    release_id: str,
+    version: SiteSection,
+    featured: bool = False,
+) -> SiteManifest:
+    """Register a new version section under an existing release."""
+    wanted = _ascii_slug(release_id, release_id)
+    version_anchor = _ascii_slug(version.id or version.title, _ascii_slug(version.title, "version"))
+
+    def add_to(sections: list[SiteSection]) -> list[SiteSection]:
+        for index, section in enumerate(sections):
+            if _version_anchor(section, index) == version_anchor:
+                raise ValueError(f"version already exists: {version_anchor}")
+        new_version = version
+        if featured:
+            sections = [section.model_copy(update={"featured": False}) for section in sections]
+            new_version = version.model_copy(update={"featured": True})
+        return [*sections, new_version]
+
+    if manifest.releases:
+        targets = [
+            (index, release)
+            for index, release in enumerate(manifest.releases)
+            if release_identifier(release) == wanted or release.release_id == release_id
+        ]
+        if not targets:
+            raise ValueError(f"release not found: {release_id}")
+        index, target = targets[0]
+        releases = list(manifest.releases)
+        releases[index] = target.model_copy(update={"sections": add_to(target.sections)})
+        return manifest.model_copy(update={"releases": releases})
+
+    existing = site_releases(manifest)[0]
+    if release_identifier(existing) != wanted:
+        raise ValueError(
+            f"release not found: {release_id} (current release is {release_identifier(existing)})"
+        )
+    return manifest.model_copy(update={"sections": add_to(manifest.sections)})
+
+
+def _copy_artwork(
+    raw: str | None,
+    *,
+    release_id: str,
+    source: Path,
+    output: Path,
+    multi: bool,
+) -> str | None:
+    if not raw:
         return None
-    raw = manifest.artwork.strip()
-    if raw.startswith(("http://", "https://", "data:")):
-        return raw
-    artwork_file = Path(raw)
+    value = raw.strip()
+    if value.startswith(("http://", "https://", "data:")):
+        return value
+    artwork_file = Path(value)
     if not artwork_file.is_absolute():
         artwork_file = source / artwork_file
     if not artwork_file.is_file():
@@ -261,7 +462,8 @@ def _copy_artwork(manifest: SiteManifest, source: Path, output: Path) -> str | N
     suffix = artwork_file.suffix.lower() or ".img"
     assets_dir = output / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
-    dest = assets_dir / f"artwork{suffix}"
+    filename = f"{release_id}-artwork{suffix}" if multi else f"artwork{suffix}"
+    dest = assets_dir / filename
     shutil.copy2(artwork_file, dest)
     return dest.relative_to(output).as_posix()
 
@@ -282,44 +484,60 @@ def build_site(
     output.mkdir(parents=True, exist_ok=True)
     audio_dir = output / "audio"
 
-    audio_srcs: dict[tuple[int, int], str] = {}
+    releases = site_releases(manifest)
+    multi = len(releases) > 1
+    audio_srcs: dict[tuple[int, int, int], str] = {}
+    artwork_srcs: dict[int, str] = {}
     copied: list[str] = []
     used_names: set[str] = set()
-    for i, section in enumerate(manifest.sections):
-        anchor = _ascii_slug(section.id or f"section-{i + 1}", f"section-{i + 1}")
-        for j, track in enumerate(section.audio):
-            if track.url:
-                audio_srcs[(i, j)] = track.url
-                continue
-            assert track.file is not None
-            source_file = Path(track.file)
-            if not source_file.is_absolute():
-                source_file = source / source_file
-            if not source_file.is_file():
-                raise FileNotFoundError(f"audio file not found: {source_file}")
-            suffix = source_file.suffix.lower() or ".bin"
-            base = f"{anchor}-{j + 1}-{_ascii_slug(track.label, 'audio')}"
-            name = f"{base}{suffix}"
-            n = 2
-            while name in used_names:
-                name = f"{base}-{n}{suffix}"
-                n += 1
-            used_names.add(name)
-            audio_dir.mkdir(parents=True, exist_ok=True)
-            dest = audio_dir / name
-            shutil.copy2(source_file, dest)
-            relative = dest.relative_to(output).as_posix()
-            audio_srcs[(i, j)] = relative
-            copied.append(relative)
+    for release_index, release in enumerate(releases):
+        release_id = release_identifier(release)
+        artwork_src = _copy_artwork(
+            release.artwork,
+            release_id=release_id,
+            source=source,
+            output=output,
+            multi=multi,
+        )
+        if artwork_src:
+            artwork_srcs[release_index] = artwork_src
+        for section_index, section in enumerate(release.sections):
+            anchor = _ascii_slug(
+                section.id or f"section-{section_index + 1}", f"section-{section_index + 1}"
+            )
+            prefix = f"{release_id}-" if multi else ""
+            for track_index, track in enumerate(section.audio):
+                if track.url:
+                    audio_srcs[(release_index, section_index, track_index)] = track.url
+                    continue
+                assert track.file is not None
+                source_file = Path(track.file)
+                if not source_file.is_absolute():
+                    source_file = source / source_file
+                if not source_file.is_file():
+                    raise FileNotFoundError(f"audio file not found: {source_file}")
+                suffix = source_file.suffix.lower() or ".bin"
+                base = f"{prefix}{anchor}-{track_index + 1}-{_ascii_slug(track.label, 'audio')}"
+                name = f"{base}{suffix}"
+                n = 2
+                while name in used_names:
+                    name = f"{base}-{n}{suffix}"
+                    n += 1
+                used_names.add(name)
+                audio_dir.mkdir(parents=True, exist_ok=True)
+                dest = audio_dir / name
+                shutil.copy2(source_file, dest)
+                relative = dest.relative_to(output).as_posix()
+                audio_srcs[(release_index, section_index, track_index)] = relative
+                copied.append(relative)
 
-    artwork_src = _copy_artwork(manifest, source, output)
-    html = render_site_html(manifest, audio_srcs, artwork_src=artwork_src)
+    html = render_site_html(manifest, audio_srcs, artwork_srcs=artwork_srcs)
     index_path.write_text(html, encoding="utf-8")
     return SiteBuildResult(
         site_dir=output.resolve(),
         index=index_path.resolve(),
         audio_files=copied,
-        sections=len(manifest.sections),
+        sections=sum(len(release.sections) for release in releases),
     )
 
 
@@ -330,12 +548,17 @@ __all__ = [
     "LyricLine",
     "LyricWord",
     "ProductionNote",
+    "ReleaseManifest",
     "SiteBuildResult",
     "SiteManifest",
     "SiteSection",
     "SocialLink",
+    "add_release",
     "add_section_audio",
+    "add_version",
     "build_site",
     "load_site_manifest",
+    "release_identifier",
     "save_site_manifest",
+    "site_releases",
 ]
