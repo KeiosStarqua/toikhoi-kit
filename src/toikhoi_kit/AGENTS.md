@@ -72,6 +72,7 @@ from toikhoi_kit.core import (
 | rhythm | `rhythm/*`, `presets/drums/*` | `DrumPattern`, `load_preset`, `list_presets`, `render_pattern` |
 | synthesis | `synthesis/*` | `adsr`, oscillators, `drum_hit`, `render_drum_pattern` |
 | samples | `samples/*` | `Sample`, `SampleRegistry`, `SlipSoundClient`/`SlipSoundConnection`, `load_connection`, `install_opencode_mcp` |
+| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `load_site_manifest`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
 | lyrics | `lyrics/*`, `infrastructure/*` | `LyricsArtifact`, `LyricLine`, `LyricWord`, `transcribe_audio`, `normalize_raw`, `validate_artifact`, `build_context`, exporters |
 | packs | `packs/*` | `PackManifest`, `PackMeta`, `CollectionFile`, `Asset`, `PackValidator`, `load_pack`, `PackRegistry`, `RegisteredPack`, `FreshnessMode`, `PackCompiler`, `CompileResult`, `Catalog`, `AssetResolver`, `SearchQuery`, `SearchResult`, `SearchHit`, `PackDiagnostic`, `PackValidationError`, `PackConflictError`, `PackNotFoundError`, `StaleCatalogError`, `cache_dir`, `config_dir`, `share_dir`, `redact_url`, `resolve_source`, `source_cache_dir` |
 | arrangement | `arrangement/*` | `Song`, `Section`, `load_song`, `save_song`, `diff_arrangements` |
@@ -90,7 +91,7 @@ Layout: `app.py` (root Typer app, version/doctor), `context.py` (error mapping, 
 helpers), `options.py` (shared Annotated options), `output.py` (`CommandResult` envelope/human
 renderer), `errors.py` (`ExitCode`, `CLIError`, path checks), `aliases.py` (hidden deprecated
 commands), and `commands/<domain>.py` per CLI domain (audio, dsp, vocal + vocal_lyrics, harmony, rhythm, midi,
-sample + sample_assets, pack, catalog, schema, synth, arrangement, mix, master, daw, pipeline, skill, slip-sound). `cli/__init__.py` exposes the
+sample + sample_assets, pack, catalog, schema, synth, arrangement, mix, master, daw, pipeline, web, skill, slip-sound). `cli/__init__.py` exposes the
 console entry point `main` (`toikhoi_kit.cli:main`) with a no-Typer `--version` fast path and a
 lazy `app` attribute; `app.py` loads domain and alias command modules on first dispatch.
 
@@ -141,6 +142,26 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   remote`) into `.opencode/opencode.json` (or existing `.opencode/opencode.jsonc`), and adds
   the file to the project's `.gitignore` in git repos. Tokens rotate per app launch, so
   reinstall after a Slip Sound restart. Tests use `httpx.MockTransport`; no real HTTP.
+
+### Web showcase + here.now hosting (`web/`, `cli/commands/web.py`)
+
+- `tk web build <manifest.yaml> [-o DIR] [--force]` renders the bundled self-contained responsive
+  showcase template (`web/template.py`, dark/light theme, accessible custom audio players,
+  one-at-a-time playback, Phosphor inline icons) into `DIR/index.html` + `audio/`.
+- Manifest shape: top-level `title`, optional `eyebrow`, `subtitle`, `meta` (list), `footer`,
+  `lang`; `sections` list with `id`, `title`, `subtitle`, `description`, `badge`,
+  `featured`, `chips`, `empty_note`, `audio` items each needing exactly one of `file`
+  (relative to manifest dir) or `url`, plus `label`, `note`, `kind`. Extra keys are rejected.
+- `tk web publish <site-dir|manifest.yaml> [--slug SLUG] [--overwrite] [--dry-run] ...` uploads
+  via the here.now three-step API (`POST/PUT /api/v1/publish`, presigned uploads, finalize with
+  `finalize_in_flight` retries). Passing a manifest builds into `<out>` or sibling `site/` first.
+  API key resolution: explicit `--api-key` > `HERENOW_API_KEY` > `~/.herenow/credentials`;
+  non-here.now base URLs require explicit override; keys are never sent to presigned upload
+  URLs. State (claim token, live version, path) lives in `<site>/.herenow/state.json`;
+  `.git`, `__pycache__`, `.DS_Store`, `.herenow/{state,fork-meta,credentials}` and `.env*`
+  (except example/sample/template) are never published. `web/herenow.py` owns the HTTP client,
+  `web/site.py` owns manifest/build, CLI stays thin and lazy. Tests: `tests/test_web.py`
+  (mock `httpx.MockTransport`; no real network).
 
 ### Lyrics engine (`lyrics/`, `cli/commands/vocal_lyrics.py`)
 

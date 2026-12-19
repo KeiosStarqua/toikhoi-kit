@@ -125,6 +125,11 @@ tk slip-sound set-category audio/chops/kick.wav "Drum Chops" --subcategory Kick
 tk slip-sound export audio/chops/kick.wav -o out/kick.wav --sample-rate 48000
 tk slip-sound install --project-dir .   # merges MCP entry into .opencode/opencode.json
 
+# Web showcase + here.now hosting (bundled responsive template with audio players)
+tk web build site.yaml -o dist
+tk web publish dist --slug my-song --dry-run
+tk web publish site.yaml --title "My Song"   # build + publish in one step
+
 # Agent skills
 tk --skills
 tk skill list
@@ -175,6 +180,7 @@ commands and `SampleRegistry` remain supported.
 | `mastering` | LUFS, true peak, peak limiting, loudness normalization, QC report |
 | `providers` | `MusicProvider` protocol, `JobStore`, `MozartProvider`, `LocalProvider` |
 | `daw.ardour` | Session XML inspection, GUI open (`ardour9`) and project-name registry, session copy (shared audio/peaks symlinks), plugin scan path config, plugin chain XML add/remove, headless render |
+| `web` | `SiteManifest`/`build_site` static showcase sites with the bundled responsive template; `publish_site` here.now hosting client |
 | `pipeline` | Cached stages with on-disk manifest and config-driven default stages |
 | `cli` | Typer app `tk` |
 

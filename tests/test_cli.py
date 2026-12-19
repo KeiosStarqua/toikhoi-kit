@@ -459,6 +459,7 @@ def test_domain_help_does_not_import_audio_stack():
         "master",
         "daw",
         "pipeline",
+        "web",
         "skill",
         "slip-sound",
     )

@@ -93,6 +93,11 @@ _LAZY_COMMANDS: dict[str, _LazyCommand] = {
     "pipeline": _LazyCommand(
         ".commands.pipeline", "pipeline_app", "Pipeline validation, planning and execution."
     ),
+    "web": _LazyCommand(
+        ".commands.web",
+        "web_app",
+        "Beautiful static audio showcase sites and here.now publishing.",
+    ),
     "skill": _LazyCommand(".commands.skill", "skill_app", "Agent skills bundled with toikhoi-kit."),
     "arrange": _LazyCommand(
         ".aliases",
