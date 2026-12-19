@@ -72,7 +72,7 @@ from toikhoi_kit.core import (
 | rhythm | `rhythm/*`, `presets/drums/*` | `DrumPattern`, `load_preset`, `list_presets`, `render_pattern` |
 | synthesis | `synthesis/*` | `adsr`, oscillators, `drum_hit`, `render_drum_pattern` |
 | samples | `samples/*` | `Sample`, `SampleRegistry`, `SlipSoundClient`/`SlipSoundConnection`, `load_connection`, `install_opencode_mcp` |
-| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `load_site_manifest`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
+| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `load_site_manifest`, `save_site_manifest`, `add_section_audio`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
 | lyrics | `lyrics/*`, `infrastructure/*` | `LyricsArtifact`, `LyricLine`, `LyricWord`, `transcribe_audio`, `normalize_raw`, `validate_artifact`, `build_context`, exporters |
 | packs | `packs/*` | `PackManifest`, `PackMeta`, `CollectionFile`, `Asset`, `PackValidator`, `load_pack`, `PackRegistry`, `RegisteredPack`, `FreshnessMode`, `PackCompiler`, `CompileResult`, `Catalog`, `AssetResolver`, `SearchQuery`, `SearchResult`, `SearchHit`, `PackDiagnostic`, `PackValidationError`, `PackConflictError`, `PackNotFoundError`, `StaleCatalogError`, `cache_dir`, `config_dir`, `share_dir`, `redact_url`, `resolve_source`, `source_cache_dir` |
 | arrangement | `arrangement/*` | `Song`, `Section`, `load_song`, `save_song`, `diff_arrangements` |
@@ -152,6 +152,11 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   `lang`; `sections` list with `id`, `title`, `subtitle`, `description`, `badge`,
   `featured`, `chips`, `empty_note`, `audio` items each needing exactly one of `file`
   (relative to manifest dir) or `url`, plus `label`, `note`, `kind`. Extra keys are rejected.
+- `tk web add-audio <manifest> --section-id ID --audio [KIND:]LABEL=PATH ... [--title T] ...`
+  appends tracks to an existing section or creates a new one, writes the manifest via
+  `save_site_manifest`, rebuilds into `<out>` or sibling `site/` and republishes incrementally to
+  the slug inferred from the site's single publish state (or `--slug`). here.now still creates a
+  new Site version per publish; unchanged files are hash-skipped. `--dry-run` mutates nothing.
 - `tk web publish <site-dir|manifest.yaml> [--slug SLUG] [--overwrite] [--dry-run] ...` uploads
   via the here.now three-step API (`POST/PUT /api/v1/publish`, presigned uploads, finalize with
   `finalize_in_flight` retries). Passing a manifest builds into `<out>` or sibling `site/` first.

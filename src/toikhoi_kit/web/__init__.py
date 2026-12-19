@@ -1,4 +1,4 @@
-"""Beautiful static showcase sites and here.now hosting."""
+"""Studio Noir static release sites and here.now hosting."""
 
 from .herenow import (
     DEFAULT_BASE_URL,
@@ -13,22 +13,37 @@ from .herenow import (
 )
 from .site import (
     AudioTrack,
+    CompareRegion,
+    Credit,
+    LyricLine,
+    LyricWord,
+    ProductionNote,
     SiteBuildResult,
     SiteManifest,
     SiteSection,
+    SocialLink,
+    add_section_audio,
     build_site,
     load_site_manifest,
+    save_site_manifest,
 )
 
 __all__ = [
     "DEFAULT_BASE_URL",
     "AudioTrack",
+    "CompareRegion",
+    "Credit",
     "HereNowError",
+    "LyricLine",
+    "LyricWord",
+    "ProductionNote",
     "PublishResult",
     "SiteBuildResult",
     "SiteFile",
     "SiteManifest",
     "SiteSection",
+    "SocialLink",
+    "add_section_audio",
     "build_site",
     "collect_site_files",
     "credentials_path",
@@ -36,4 +51,5 @@ __all__ = [
     "load_site_manifest",
     "publish_site",
     "resolve_api_key",
+    "save_site_manifest",
 ]

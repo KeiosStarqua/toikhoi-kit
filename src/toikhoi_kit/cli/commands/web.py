@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -189,6 +191,130 @@ def web_publish_impl(
     return result
 
 
+def _parse_audio_spec(spec: str, manifest_dir: Path) -> Any:
+    from ...web.site import AudioTrack
+
+    if "=" not in spec:
+        raise CLIError(
+            f"audio spec must be 'LABEL=PATH' or 'KIND:LABEL=PATH': {spec}",
+            ExitCode.VALIDATION,
+        )
+    left, raw_path = spec.split("=", 1)
+    kind = "beat"
+    label = left
+    if ":" in left:
+        kind, label = left.split(":", 1)
+    label = label.strip()
+    kind = kind.strip() or "beat"
+    if not label or not raw_path.strip():
+        raise CLIError(f"invalid audio spec: {spec}", ExitCode.VALIDATION)
+    path = Path(raw_path).expanduser().resolve()
+    if not path.is_file():
+        raise CLIError(f"audio file not found: {path}", ExitCode.NOT_FOUND)
+    relative = os.path.relpath(path, manifest_dir.resolve())
+    return AudioTrack(
+        label=label,
+        kind=kind,
+        file=Path(relative).as_posix(),
+    )
+
+
+def _infer_published_slug(site_dir: Path) -> str | None:
+    state_path = site_dir / ".herenow" / "state.json"
+    if not state_path.is_file():
+        return None
+    try:
+        payload = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    publishes = payload.get("publishes") if isinstance(payload, dict) else None
+    if isinstance(publishes, dict) and len(publishes) == 1:
+        return next(iter(publishes))
+    return None
+
+
+def web_add_audio_impl(
+    manifest_path: Path,
+    *,
+    section_id: str,
+    audio: list[str],
+    title: str | None = None,
+    subtitle: str | None = None,
+    description: str | None = None,
+    badge: str | None = None,
+    out: Path | None = None,
+    slug: str | None = None,
+    api_key: str | None = None,
+    base_url: str = "https://here.now",
+    claim_token: str | None = None,
+    overwrite: bool = False,
+    folder: str | None = None,
+    dry_run: bool = False,
+) -> CommandResult:
+    """Register new audio in a manifest section, rebuild and republish incrementally."""
+    from ...web.site import add_section_audio, build_site, save_site_manifest
+
+    require_path(manifest_path, kind="file", label="site manifest")
+    manifest = _load_manifest(manifest_path)
+    manifest_dir = manifest_path.parent
+    tracks = [_parse_audio_spec(spec, manifest_dir) for spec in audio]
+    try:
+        updated = add_section_audio(
+            manifest,
+            section_id=section_id,
+            tracks=tracks,
+            title=title,
+            subtitle=subtitle,
+            description=description,
+            badge=badge,
+        )
+    except ValueError as exc:
+        raise CLIError(str(exc), ExitCode.VALIDATION) from exc
+
+    site_dir = out or (manifest_dir / "site")
+    resolved_slug = slug or _infer_published_slug(site_dir)
+    data: dict[str, Any] = {
+        "manifest": str(manifest_path.resolve()),
+        "site_dir": str(site_dir.resolve()),
+        "section_id": section_id,
+        "slug": resolved_slug,
+        "tracks": [track.model_dump(exclude_none=True) for track in tracks],
+    }
+    if dry_run:
+        data["dry_run"] = True
+        return CommandResult(
+            data=data,
+            human=[
+                f"Dry run: add {len(tracks)} track(s) to section '{section_id}'",
+                f"site: {site_dir}",
+                f"slug: {resolved_slug or '(new site)'}",
+            ],
+        )
+
+    save_site_manifest(updated, manifest_path)
+    built = build_site(updated, source_dir=manifest_dir, out_dir=site_dir, force=True)
+    data["sections"] = built.sections
+    data["audio_files"] = list(built.audio_files)
+    result = _publish_site_dir(
+        site_dir,
+        slug=resolved_slug,
+        title=title,
+        description=description,
+        api_key=api_key,
+        base_url=base_url,
+        claim_token=claim_token,
+        overwrite=overwrite,
+        folder=folder,
+        dry_run=False,
+    )
+    result.data = {**data, **result.data}
+    result.human = [
+        f"Added {len(tracks)} track(s) to section '{section_id}'",
+        *result.human,
+    ]
+    return result
+
+
 @web_app.command("build")
 def web_build(
     manifest: Annotated[Path, typer.Argument(help="YAML/JSON site manifest.")],
@@ -248,6 +374,76 @@ def web_publish(
             slug=slug,
             title=title,
             description=description,
+            api_key=api_key,
+            base_url=base_url,
+            claim_token=claim_token,
+            overwrite=overwrite,
+            folder=folder,
+            dry_run=dry_run,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+@web_app.command("add-audio")
+def web_add_audio(
+    manifest: Annotated[Path, typer.Argument(help="YAML/JSON site manifest.")],
+    section_id: Annotated[
+        str, typer.Option("--section-id", help="Section/version id to add audio to or create.")
+    ],
+    audio: Annotated[
+        list[str],
+        typer.Option(
+            "--audio",
+            help="Track spec 'LABEL=PATH' or 'KIND:LABEL=PATH' (relative to current directory).",
+        ),
+    ],
+    title: Annotated[
+        str | None, typer.Option("--title", help="Title for a new section (or rename).")
+    ] = None,
+    subtitle: Annotated[str | None, typer.Option("--subtitle", help="Section subtitle.")] = None,
+    description: Annotated[
+        str | None, typer.Option("--description", help="Section description.")
+    ] = None,
+    badge: Annotated[str | None, typer.Option("--badge", help="Section badge.")] = None,
+    out: OptionalOutput = None,
+    slug: Annotated[
+        str | None,
+        typer.Option("--slug", help="Existing here.now slug (inferred from state if one publish)."),
+    ] = None,
+    api_key: Annotated[
+        str | None, typer.Option("--api-key", help="here.now API key override.")
+    ] = None,
+    base_url: Annotated[
+        str, typer.Option("--base-url", help="here.now API base URL.")
+    ] = "https://here.now",
+    claim_token: Annotated[
+        str | None, typer.Option("--claim-token", help="Claim token for an anonymous Site.")
+    ] = None,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Replace the live Site without stale-base check.")
+    ] = False,
+    folder: Annotated[
+        str | None, typer.Option("--folder", help="Dashboard folder name or id.")
+    ] = None,
+    dry_run: DryRunOption = False,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """Register audio track(s) in a manifest section, rebuild and update the here.now site."""
+    run_command(
+        "web add-audio",
+        lambda: web_add_audio_impl(
+            manifest,
+            section_id=section_id,
+            audio=audio,
+            title=title,
+            subtitle=subtitle,
+            description=description,
+            badge=badge,
+            out=out,
+            slug=slug,
             api_key=api_key,
             base_url=base_url,
             claim_token=claim_token,

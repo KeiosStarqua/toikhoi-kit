@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -12,11 +13,15 @@ from typer.testing import CliRunner
 
 from toikhoi_kit.cli import app
 from toikhoi_kit.web import (
+    AudioTrack,
     HereNowError,
+    PublishResult,
+    add_section_audio,
     build_site,
     collect_site_files,
     load_site_manifest,
     publish_site,
+    save_site_manifest,
 )
 
 runner = CliRunner()
@@ -67,6 +72,12 @@ sections:
     return path
 
 
+def _studio_data(html: str) -> dict[str, Any]:
+    match = re.search(r'<script id="studio-data" type="application/json">(.*?)</script>', html)
+    assert match, "missing injected Studio Noir data"
+    return json.loads(match.group(1))
+
+
 def test_build_site_uses_bundled_template_and_copies_audio(tmp_path):
     manifest = load_site_manifest(_manifest(tmp_path))
     out = tmp_path / "dist"
@@ -74,19 +85,100 @@ def test_build_site_uses_bundled_template_and_copies_audio(tmp_path):
     assert result.sections == 2
     assert sorted(result.audio_files) == ["audio/v1-1-beat.wav", "audio/v1-2-final.wav"]
     html = (out / "index.html").read_text(encoding="utf-8")
-    assert "Test &lt;Show&gt;" in html
-    assert "Version One" in html
-    assert 'data-kind="final"' in html
-    assert "Coming soon" in html
-    assert 'id="theme-toggle"' in html
-    assert 'id="ph-play"' in html
+    assert 'id="studio-data"' in html
     assert "prefers-reduced-motion" in html
     assert (out / "audio" / "v1-1-beat.wav").read_bytes() == b"RIFF-beat"
+    data = _studio_data(html)
+    release = data["releases"][0]
+    assert release["title"] == "Test <Show>"
+    assert release["artist"] == "ToiKhoi"
+    versions = release["versions"]
+    assert [version["title"] for version in versions] == ["Version One", "No audio"]
+    assert versions[0]["audio"] == "audio/v1-1-beat.wav"
+    assert versions[0]["featured"] is True
+    assert versions[0]["badge"] == "Live"
+    assert versions[0]["chips"] == ["wav", "beat"]
+    assert versions[0]["audio"] == "audio/v1-1-beat.wav"
+    assert versions[1]["audio"] is None
+    assert versions[1]["emptyNote"] == "Coming soon"
 
     with pytest.raises(ValueError, match="already exists"):
         build_site(manifest, source_dir=tmp_path, out_dir=out)
     forced = build_site(manifest, source_dir=tmp_path, out_dir=out, force=True)
     assert forced.sections == 2
+
+
+def test_build_site_serializes_release_metadata_and_artwork(tmp_path):
+    (tmp_path / "v4.wav").write_bytes(b"RIFF-v4")
+    (tmp_path / "cover.svg").write_text(
+        "<svg xmlns='http://www.w3.org/2000/svg'/>", encoding="utf-8"
+    )
+    (tmp_path / "release.yaml").write_text(
+        """
+title: "Khám Phá"
+subtitle: "A journey through sound."
+artist: "ToiKhoi"
+release_id: kham-pha
+artwork: cover.svg
+accent: "#739F8E"
+release_type: "Single"
+year: "2026"
+bpm: 107
+key: "F major"
+story: "A release story."
+credits:
+  - role: "Vocal"
+    name: "ToiKhoi"
+lyrics:
+  - text: "Những cánh chim"
+    start_ms: 16760
+    end_ms: 20340
+notes:
+  - title: "Bắt đầu từ vocal"
+    date: "18.12.2026"
+    body: "Vocal gốc được giữ nguyên."
+links:
+  - label: "GitHub"
+    url: "https://example.test/toikhoi"
+regions:
+  - id: intro
+    label: "Intro"
+    start_sec: 0
+    end_sec: 16.76
+sections:
+  - id: v4
+    title: "Vocal integrated mix"
+    subtitle: "Previous release"
+    badge: "Previous release"
+    changelog: ["Vocal-first mix"]
+    loudness_lufs: -17.8
+    audio:
+      - label: "Final"
+        file: "v4.wav"
+        kind: "final"
+        peaks: [0.2, 0.8, 0.4]
+""".strip(),
+        encoding="utf-8",
+    )
+    manifest = load_site_manifest(tmp_path / "release.yaml")
+    out = tmp_path / "dist"
+    result = build_site(manifest, source_dir=tmp_path, out_dir=out)
+    assert result.audio_files == ["audio/v4-1-final.wav"]
+    assert (out / "assets" / "artwork.svg").read_text(encoding="utf-8").startswith("<svg")
+    data = _studio_data((out / "index.html").read_text(encoding="utf-8"))
+    release = data["releases"][0]
+    assert release["id"] == "kham-pha"
+    assert release["artwork"] == "assets/artwork.svg"
+    assert release["credits"] == [{"role": "Vocal", "name": "ToiKhoi"}]
+    assert release["lyrics"][0]["startMs"] == 16760
+    assert release["notes"][0]["date"] == "18.12.2026"
+    assert release["links"][0]["url"] == "https://example.test/toikhoi"
+    assert release["regions"][0]["endSec"] == 16.76
+    version = release["versions"][0]
+    assert version["id"] == "v4"
+    assert version["changelog"] == ["Vocal-first mix"]
+    assert version["loudnessLufs"] == -17.8
+    assert version["peaks"] == [0.2, 0.8, 0.4]
 
 
 def test_manifest_rejects_missing_audio_source(tmp_path):
@@ -299,6 +391,121 @@ def test_publish_anonymous_finalize_retry_and_version_conflict(tmp_path):
 
     with pytest.raises(HereNowError, match="overwrite"):
         publish_site(site, slug="anon-slug", transport=httpx.MockTransport(conflict))
+
+
+def test_add_section_audio_creates_and_extends_sections(tmp_path):
+    manifest = load_site_manifest(_manifest(tmp_path))
+    track = AudioTrack(label="Final", file="final.wav", kind="final")
+    added = add_section_audio(
+        manifest,
+        section_id="v8",
+        title="Version Eight",
+        tracks=[track],
+    )
+    assert [section.id for section in added.sections] == ["v1", "v2", "v8"]
+    assert added.sections[-1].title == "Version Eight"
+    assert added.sections[-1].audio == [track]
+
+    extended = add_section_audio(
+        added,
+        section_id="v8",
+        tracks=[AudioTrack(label="Beat", file="beat.wav")],
+    )
+    assert [item.label for item in extended.sections[-1].audio] == ["Final", "Beat"]
+
+    saved = save_site_manifest(added, tmp_path / "saved.yaml")
+    reloaded = load_site_manifest(saved)
+    assert [section.id for section in reloaded.sections] == ["v1", "v2", "v8"]
+    assert reloaded.sections[-1].audio[0].kind == "final"
+
+    with pytest.raises(ValueError, match="new; pass a title"):
+        add_section_audio(manifest, section_id="v9", tracks=[track])
+
+
+def test_cli_web_add_audio_updates_manifest_and_republishes(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "v8-beat.wav").write_bytes(b"RIFF-v8-beat")
+    (tmp_path / "v8-final.wav").write_bytes(b"RIFF-v8-final")
+    manifest = _manifest(tmp_path)
+    site_dir = tmp_path / "site"
+    build_site(load_site_manifest(manifest), source_dir=tmp_path, out_dir=site_dir)
+    state = site_dir / ".herenow"
+    state.mkdir()
+    (state / "state.json").write_text(
+        json.dumps({"publishes": {"demo-slug": {"versionId": "ver-1"}}}),
+        encoding="utf-8",
+    )
+    published: list[dict[str, Any]] = []
+
+    def fake_publish(site, *, slug=None, **kwargs):
+        published.append({"site": str(site), "slug": slug, **kwargs})
+        return PublishResult(
+            site_url="https://demo-slug.herenow.com/",
+            slug=slug or "demo-slug",
+            action="update",
+            auth_mode="authenticated",
+            persistence="permanent",
+            version_id="ver-2",
+            files=4,
+            skipped=3,
+        )
+
+    monkeypatch.setattr("toikhoi_kit.web.herenow.publish_site", fake_publish)
+    dry = runner.invoke(
+        app,
+        [
+            "web",
+            "add-audio",
+            str(manifest),
+            "--section-id",
+            "v8",
+            "--title",
+            "Version Eight",
+            "--audio",
+            "Beat=v8-beat.wav",
+            "--audio",
+            "final:Final=v8-final.wav",
+            "--dry-run",
+            "--json",
+        ],
+    )
+    assert dry.exit_code == 0, dry.stdout + dry.stderr
+    dry_data = json.loads(dry.stdout)["data"]
+    assert dry_data["dry_run"] is True
+    assert dry_data["slug"] == "demo-slug"
+    assert [track["kind"] for track in dry_data["tracks"]] == ["beat", "final"]
+    assert "v8" not in manifest.read_text(encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        [
+            "web",
+            "add-audio",
+            str(manifest),
+            "--section-id",
+            "v8",
+            "--title",
+            "Version Eight",
+            "--audio",
+            "Beat=v8-beat.wav",
+            "--audio",
+            "final:Final=v8-final.wav",
+            "--json",
+        ],
+    )
+    assert result.exit_code == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)["data"]
+    assert payload["action"] == "update"
+    assert payload["slug"] == "demo-slug"
+    assert payload["sections"] == 3
+    assert "audio/v8-1-beat.wav" in payload["audio_files"]
+    assert "audio/v8-2-final.wav" in payload["audio_files"]
+    reloaded = load_site_manifest(manifest)
+    assert reloaded.sections[-1].id == "v8"
+    assert [track.kind for track in reloaded.sections[-1].audio] == ["beat", "final"]
+    assert (site_dir / "audio" / "v8-2-final.wav").read_bytes() == b"RIFF-v8-final"
+    assert published[0]["slug"] == "demo-slug"
+    assert Path(published[0]["site"]) == site_dir.resolve()
 
 
 def test_cli_web_build_and_publish_dry_run(tmp_path, monkeypatch):

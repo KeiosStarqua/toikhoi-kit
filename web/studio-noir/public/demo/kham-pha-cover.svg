@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A100E"/>
+      <stop offset="0.52" stop-color="#101D19"/>
+      <stop offset="1" stop-color="#1A2B25"/>
+    </linearGradient>
+    <radialGradient id="moon" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#F6F2DE"/>
+      <stop offset="0.62" stop-color="#D5E9E0"/>
+      <stop offset="1" stop-color="#8BB7A6"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#D5E9E0" stop-opacity="0.5"/>
+      <stop offset="0.55" stop-color="#739F8E" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#739F8E" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hillA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#22362F"/>
+      <stop offset="1" stop-color="#0D1512"/>
+    </linearGradient>
+    <linearGradient id="hillB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16251F"/>
+      <stop offset="1" stop-color="#070C0A"/>
+    </linearGradient>
+    <linearGradient id="warm" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E9C48D"/>
+      <stop offset="1" stop-color="#C9975B" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.08"/>
+      </feComponentTransfer>
+    </filter>
+    <filter id="blur32"><feGaussianBlur stdDeviation="32"/></filter>
+    <filter id="blur12"><feGaussianBlur stdDeviation="12"/></filter>
+  </defs>
+
+  <rect width="1200" height="1200" fill="url(#bg)"/>
+  <circle cx="760" cy="420" r="420" fill="url(#halo)" filter="url(#blur32)"/>
+  <circle cx="760" cy="420" r="232" fill="url(#moon)"/>
+  <circle cx="760" cy="420" r="232" fill="#F6F2DE" opacity="0.18" filter="url(#blur12)"/>
+
+  <g opacity="0.6" stroke="#D5E9E0" stroke-width="2" fill="none">
+    <path d="M110 300 C 250 260, 370 340, 490 290" opacity="0.28"/>
+    <path d="M120 326 C 260 292, 360 358, 500 314" opacity="0.14"/>
+  </g>
+  <g fill="#F6F2DE">
+    <circle cx="185" cy="275" r="3" opacity="0.75"/>
+    <circle cx="330" cy="300" r="2.2" opacity="0.5"/>
+    <circle cx="428" cy="284" r="1.8" opacity="0.45"/>
+    <circle cx="978" cy="212" r="2.6" opacity="0.5"/>
+    <circle cx="1060" cy="318" r="1.8" opacity="0.4"/>
+    <circle cx="584" cy="186" r="2" opacity="0.45"/>
+  </g>
+
+  <path d="M0 760 C 180 690, 300 736, 452 790 C 610 846, 760 724, 930 758 C 1040 780, 1130 826, 1200 794 L1200 1200 L0 1200Z" fill="url(#hillA)" opacity="0.9"/>
+  <path d="M0 864 C 200 806, 360 860, 520 912 C 690 966, 830 872, 1010 900 C 1090 912, 1150 942, 1200 924 L1200 1200 L0 1200Z" fill="url(#hillB)"/>
+  <g opacity="0.5" fill="none" stroke="#739F8E" stroke-width="1.5">
+    <path d="M0 802 C 210 744, 340 800, 486 842 C 650 890, 806 786, 982 824"/>
+    <path d="M0 908 C 220 860, 390 910, 552 952 C 730 998, 900 914, 1120 948" opacity="0.55"/>
+  </g>
+  <g opacity="0.55">
+    <path d="M70 980 C 260 946, 420 1000, 620 1024 C 820 1048, 1000 986, 1130 1000" fill="none" stroke="url(#warm)" stroke-width="2"/>
+  </g>
+
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" fill="#F6F2DE">
+    <text x="92" y="92" font-size="21" font-weight="700" letter-spacing="7">TOI KHOI</text>
+    <text x="90" y="1042" font-size="118" font-weight="800" letter-spacing="-5">KHÁM PHÁ</text>
+    <text x="94" y="1094" font-size="22" font-weight="500" letter-spacing="5" opacity="0.72">A JOURNEY THROUGH SOUND</text>
+  </g>
+  <rect width="1200" height="1200" filter="url(#grain)" opacity="0.55"/>
+  <rect x="26" y="26" width="1148" height="1148" rx="8" fill="none" stroke="#D5E9E0" stroke-opacity="0.13" stroke-width="1.5"/>
+</svg>

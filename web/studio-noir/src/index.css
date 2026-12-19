@@ -1,0 +1,214 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Geist Variable", "Geist", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, monospace;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-active: var(--active);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+}
+
+:root {
+  color-scheme: dark;
+  --canvas: #101012;
+  --surface: #1b1b1e;
+  --elevated: #29292d;
+  --line: #353539;
+  --line-strong: #48484e;
+  --text: #f5f5f5;
+  --muted: #99999f;
+  --faint: #6b6b73;
+  --danger: #ff9b8a;
+  --art-accent-dark: #d5e9e0;
+  --art-accent-light: #30574b;
+  --accent: var(--art-accent-dark);
+  --active: #739f8e;
+  --on-accent: #0d1714;
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 34%, transparent);
+  --shadow-cover: 0 32px 90px rgba(0, 0, 0, 0.55), 0 4px 18px rgba(0, 0, 0, 0.35);
+  --header-blur: rgba(16, 16, 18, 0.94);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f3f0ea;
+  --surface: #faf8f4;
+  --elevated: #ffffff;
+  --line: #ddd6ca;
+  --line-strong: #c7beb0;
+  --text: #171715;
+  --muted: #66635c;
+  --faint: #8b877f;
+  --danger: #a34032;
+  --accent: var(--art-accent-light);
+  --active: #2f5b4d;
+  --on-accent: #f8f5ef;
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 30%, transparent);
+  --shadow-cover: 0 32px 80px rgba(50, 44, 34, 0.2), 0 4px 16px rgba(50, 44, 34, 0.12);
+  --header-blur: rgba(243, 240, 234, 0.95);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  background: var(--canvas);
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  color: var(--text);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.page-bg {
+  background:
+    radial-gradient(920px 560px at 82% -12%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%),
+    radial-gradient(760px 480px at 6% 18%, color-mix(in srgb, var(--active) 7%, transparent), transparent 62%);
+}
+
+.cover-shadow {
+  box-shadow: var(--shadow-cover);
+}
+
+.glass-bar {
+  background: var(--header-blur);
+  backdrop-filter: blur(22px) saturate(1.25);
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="range"].vol {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  outline: none;
+}
+input[type="range"].vol::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--text);
+  border: none;
+  cursor: pointer;
+}
+input[type="range"].vol::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--text);
+  border: none;
+  cursor: pointer;
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-rise {
+  animation: fade-rise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-overlay-in {
+  animation: overlay-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
