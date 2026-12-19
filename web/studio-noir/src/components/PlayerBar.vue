@@ -16,7 +16,7 @@ import {
   VolumeX,
 } from "lucide-vue-next";
 import { formatTime } from "../lib/format";
-import { player, activePlayable } from "../store/player";
+import { activePlayable, activeTrack, player } from "../store/player";
 import { library } from "../store/library";
 import Cover from "./Cover.vue";
 import Waveform from "./Waveform.vue";
@@ -24,6 +24,13 @@ import Waveform from "./Waveform.vue";
 const release = computed(() => activePlayable.value?.release);
 const version = computed(() => activePlayable.value?.version);
 const key = computed(() => activePlayable.value?.key ?? "");
+const versionLine = computed(() => {
+  if (!version.value) return "";
+  const base = `${version.value.id} — ${version.value.title}`;
+  return (version.value.tracks?.length ?? 0) > 1 && activeTrack.value
+    ? `${base} · ${activeTrack.value.label}`
+    : base;
+});
 const progress = computed(() => {
   if (player.duration > 0) return Math.min(1, player.currentTime / player.duration);
   return 0;
@@ -64,7 +71,7 @@ function openLyrics() {
               {{ release.title }}
             </button>
             <div class="mt-1 truncate text-[12px] text-muted">
-              {{ version.id }} — {{ version.title }}
+              {{ versionLine }}
             </div>
             <div class="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.1em] text-faint">
               {{ release.artist }}
@@ -194,7 +201,7 @@ function openLyrics() {
           </button>
           <button type="button" class="min-w-0 flex-1 text-left" @click="player.openNowPlaying()">
             <div class="truncate font-display text-[14px] font-semibold leading-tight">{{ release.title }}</div>
-            <div class="mt-0.5 truncate text-[12px] text-muted">{{ version.id }} — {{ version.title }}</div>
+            <div class="mt-0.5 truncate text-[12px] text-muted">{{ versionLine }}</div>
           </button>
           <button
             type="button"

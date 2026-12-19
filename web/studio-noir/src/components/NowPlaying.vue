@@ -18,8 +18,9 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-vue-next";
+import { versionTracks } from "../data";
 import { formatTime } from "../lib/format";
-import { activePlayable, player } from "../store/player";
+import { activePlayable, player, selectedTrackFor } from "../store/player";
 import { library } from "../store/library";
 import Cover from "./Cover.vue";
 import LyricsPanel from "./LyricsPanel.vue";
@@ -33,6 +34,8 @@ const release = computed(() => activePlayable.value?.release);
 const version = computed(() => activePlayable.value?.version);
 const key = computed(() => activePlayable.value?.key ?? "");
 const progress = computed(() => (player.duration > 0 ? Math.min(1, player.currentTime / player.duration) : 0));
+const tracks = computed(() => (version.value ? versionTracks(version.value) : []));
+const selectedTrack = computed(() => (version.value ? selectedTrackFor(key.value, version.value) : undefined));
 const isFavorite = computed(() => Boolean(release.value && library.favorites.includes(release.value.id)));
 
 function onVolumeInput(event: Event) {
@@ -185,6 +188,21 @@ onBeforeUnmount(() => {
                   @click="library.toggleFavorite(release.id)"
                 >
                   <Heart :size="16" :class="isFavorite ? 'fill-accent text-accent' : ''" />
+                </button>
+              </div>
+              <div v-if="tracks.length > 1" class="mt-3 flex flex-wrap items-center justify-center gap-2 md:justify-start" role="group" aria-label="Chọn bản phát">
+                <span class="font-mono text-[10px] uppercase tracking-[0.16em] text-faint">Bản nghe</span>
+                <button
+                  v-for="track in tracks"
+                  :key="track.kind"
+                  type="button"
+                  class="inline-flex h-11 items-center rounded-full border px-4 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors"
+                  :class="selectedTrack?.kind === track.kind ? 'border-accent bg-accent text-on-accent' : 'border-line text-muted hover:border-line-strong hover:text-text'"
+                  :aria-pressed="selectedTrack?.kind === track.kind"
+                  :aria-label="`Chọn bản ${track.label}`"
+                  @click="player.setTrackKind(key, track.kind)"
+                >
+                  {{ track.label }}
                 </button>
               </div>
               <p v-if="version.description" class="mx-auto mt-3 max-w-xl text-[13px] leading-relaxed text-muted/85 md:mx-0">

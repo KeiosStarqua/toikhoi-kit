@@ -28,14 +28,27 @@ def _release_payload(
         from .site import _ascii_slug
 
         anchor = _ascii_slug(section.id or f"v{i + 1}", f"section-{i + 1}")
-        primary_index = next(
-            (j for j in range(len(section.audio)) if (release_index, i, j) in audio_srcs),
-            None,
+        tracks_payload: list[dict[str, Any]] = []
+        for track_index, track in enumerate(section.audio):
+            src = audio_srcs.get((release_index, i, track_index))
+            if src is None:
+                continue
+            track_data: dict[str, Any] = {
+                "kind": track.kind,
+                "label": track.label,
+                "audio": src,
+            }
+            if track.note:
+                track_data["note"] = track.note
+            if track.peaks:
+                track_data["peaks"] = list(track.peaks)
+            tracks_payload.append(track_data)
+        # Default to the "final" render when a version carries several kinds; else first track.
+        primary_data = next(
+            (item for item in tracks_payload if item["kind"] == "final"),
+            tracks_payload[0] if tracks_payload else None,
         )
-        primary_track = section.audio[primary_index] if primary_index is not None else None
-        primary_src = (
-            audio_srcs.get((release_index, i, primary_index)) if primary_index is not None else None
-        )
+        primary_src = primary_data["audio"] if primary_data is not None else None
         version: dict[str, Any] = {
             "id": anchor,
             "number": anchor,
@@ -43,6 +56,7 @@ def _release_payload(
             "chips": list(section.chips),
             "changelog": list(section.changelog),
             "audio": primary_src,
+            "tracks": tracks_payload,
             "emptyNote": section.empty_note or "Chưa có file âm thanh cho mục này.",
         }
         if section.subtitle:
@@ -59,12 +73,12 @@ def _release_payload(
             version["loudnessLufs"] = section.loudness_lufs
         if section.released:
             version["released"] = section.released
-        if primary_track is not None:
-            version["label"] = primary_track.label
-            if primary_track.note:
-                version["note"] = primary_track.note
-            if primary_track.peaks:
-                version["peaks"] = list(primary_track.peaks)
+        if primary_data is not None:
+            version["label"] = primary_data["label"]
+            if primary_data.get("note"):
+                version["note"] = primary_data["note"]
+            if primary_data.get("peaks"):
+                version["peaks"] = list(primary_data["peaks"])
         versions.append(version)
 
     lyrics: list[dict[str, Any]] = []

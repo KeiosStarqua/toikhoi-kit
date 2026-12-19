@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { Play, Pause, GitCompareArrows } from "lucide-vue-next";
+import { versionTracks } from "../data";
 import { formatLoudness, versionNumberLabel } from "../lib/format";
-import { player } from "../store/player";
+import { player, selectedTrackFor } from "../store/player";
 import type { StudioRelease, StudioVersion } from "../types";
 
 const props = withDefaults(
@@ -20,6 +21,8 @@ const key = computed(() => `${props.release.id}::${props.version.id}`);
 const isActive = computed(() => player.currentKey === key.value);
 const isPlaying = computed(() => isActive.value && player.playing);
 const playable = computed(() => Boolean(props.version.audio));
+const tracks = computed(() => versionTracks(props.version));
+const selectedTrack = computed(() => selectedTrackFor(key.value, props.version));
 const numberLabel = computed(() => versionNumberLabel(props.version.id, props.index));
 
 const emit = defineEmits<{ (event: "compare", version: StudioVersion): void }>();
@@ -77,6 +80,20 @@ function isCompareSide(side: "A" | "B"): boolean {
           <span v-if="version.loudnessLufs != null">{{ formatLoudness(version.loudnessLufs) }}</span>
           <span v-if="version.released">{{ version.released }}</span>
           <span v-if="!playable && version.emptyNote">{{ version.emptyNote }}</span>
+        </div>
+        <div v-if="tracks.length > 1" class="mt-3 flex flex-wrap items-center gap-2" role="group" :aria-label="`Chọn bản phát cho ${version.title}`">
+          <button
+            v-for="track in tracks"
+            :key="track.kind"
+            type="button"
+            class="inline-flex h-11 items-center rounded-full border px-4 font-mono text-[10px] uppercase tracking-[0.1em] transition-colors"
+            :class="selectedTrack?.kind === track.kind ? 'border-accent bg-accent text-on-accent' : 'border-line text-muted hover:border-line-strong hover:text-text'"
+            :aria-pressed="selectedTrack?.kind === track.kind"
+            :aria-label="`Chọn bản ${track.label}`"
+            @click="player.setTrackKind(key, track.kind)"
+          >
+            {{ track.label }}
+          </button>
         </div>
         <div v-if="version.chips?.length" class="mt-3 flex flex-wrap gap-1.5">
           <span

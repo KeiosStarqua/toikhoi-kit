@@ -1,5 +1,5 @@
 import { demoData } from "./demo-data";
-import type { Playable, StudioData, StudioRelease, StudioVersion } from "./types";
+import type { Playable, StudioData, StudioRelease, StudioTrack, StudioVersion } from "./types";
 
 function parseInjected(): StudioData | null {
   try {
@@ -54,6 +54,26 @@ export function getReleaseVersions(releaseId: string): Playable[] {
   const release = getRelease(releaseId);
   if (!release) return [];
   return release.versions.map((version) => getPlayable(versionKey(release.id, version.id))!).filter(Boolean);
+}
+
+export function versionTracks(version: StudioVersion): StudioTrack[] {
+  const tracks = (version.tracks ?? []).filter((track) => Boolean(track.audio));
+  if (tracks.length) return tracks;
+  if (!version.audio) return [];
+  return [
+    {
+      kind: "beat",
+      label: version.label ?? "Audio",
+      audio: version.audio,
+      note: version.note,
+      peaks: version.peaks,
+    },
+  ];
+}
+
+export function defaultTrack(version: StudioVersion): StudioTrack | undefined {
+  const tracks = versionTracks(version);
+  return tracks.find((track) => track.kind === "final") ?? tracks[0];
 }
 
 export function getFeaturedVersion(release: StudioRelease): StudioVersion | undefined {

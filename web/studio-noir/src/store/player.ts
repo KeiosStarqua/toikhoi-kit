@@ -2,11 +2,13 @@ import { computed, reactive, watch } from "vue";
 import {
   allPlayableVersions,
   defaultComparePair,
+  defaultTrack,
   getPlayable,
   getReleaseVersions,
   releases,
+  versionTracks,
 } from "../data";
-import type { Playable, StudioVersion } from "../types";
+import type { Playable, StudioTrack, StudioVersion } from "../types";
 import { library } from "./library";
 
 type RepeatMode = "off" | "all" | "one";
@@ -47,6 +49,7 @@ interface PlayerState {
   repeat: RepeatMode;
   shuffle: boolean;
   compare: CompareState;
+  trackKinds: Record<string, string>;
   nowPlayingOpen: boolean;
   queueOpen: boolean;
   playKey: (key: string, options?: PlayOptions) => void;
@@ -72,6 +75,7 @@ interface PlayerState {
   setCompareLoopRegion: (id: string | null) => void;
   setCompareLoopOn: (value: boolean) => void;
   stopCompare: () => void;
+  setTrackKind: (key: string, kind: string) => void;
 }
 
 const PREFS_KEY = "studio-noir-player";
@@ -96,8 +100,9 @@ function clampVolume(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function versionDisplay(version: StudioVersion): string {
-  return `${version.id} — ${version.title}`;
+function versionDisplay(version: StudioVersion, track?: StudioTrack): string {
+  const base = `${version.id} — ${version.title}`;
+  return track && versionTracks(version).length > 1 ? `${base} · ${track.label}` : base;
 }
 
 const EMPTY_COMPARE: CompareState = {
@@ -115,7 +120,7 @@ function createPlayer(): PlayerState {
   const savedPrefs = loadPrefs();
   const audioCache = new Map<string, HTMLAudioElement>();
   const pendingTime = new Map<string, number>();
-  let activeKey: string | null = null;
+  let activeAudioKey: string | null = null;
   let mediaBound = false;
 
   const state = reactive<PlayerState>({
@@ -133,6 +138,7 @@ function createPlayer(): PlayerState {
     repeat: savedPrefs.repeat,
     shuffle: savedPrefs.shuffle,
     compare: { ...EMPTY_COMPARE },
+    trackKinds: {},
     nowPlayingOpen: false,
     queueOpen: false,
     playKey: () => undefined,
@@ -158,6 +164,7 @@ function createPlayer(): PlayerState {
     setCompareLoopRegion: () => undefined,
     setCompareLoopOn: () => undefined,
     stopCompare: () => undefined,
+    setTrackKind: () => undefined,
   });
 
   const mediaSessionAvailable = (): boolean =>
@@ -176,7 +183,7 @@ function createPlayer(): PlayerState {
     };
     safeSet("play", () => state.togglePlay());
     safeSet("pause", () => {
-      if (activeKey) audioCache.get(activeKey)?.pause();
+      if (activeAudioKey) audioCache.get(activeAudioKey)?.pause();
     });
     safeSet("previoustrack", () => state.prev());
     safeSet("nexttrack", () => state.next());
@@ -187,7 +194,7 @@ function createPlayer(): PlayerState {
     safeSet("seekforward", (details) => state.seek(state.currentTime + (details.seekOffset ?? 10)));
   };
 
-  const syncMediaMetadata = (playable: Playable) => {
+  const syncMediaMetadata = (playable: Playable, track?: StudioTrack) => {
     if (!mediaSessionAvailable() || typeof MediaMetadata === "undefined") return;
     bindMediaActions();
     let artwork: MediaImage[] = [];
@@ -203,7 +210,7 @@ function createPlayer(): PlayerState {
     }
     try {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: versionDisplay(playable.version),
+        title: versionDisplay(playable.version, track),
         artist: playable.release.artist,
         album: playable.release.title,
         artwork,
@@ -233,11 +240,14 @@ function createPlayer(): PlayerState {
     }
   };
 
-  const matchedGain = (key: string): number => {
+  const versionKeyOfAudioKey = (audioKey: string): string =>
+    audioKey.slice(0, audioKey.lastIndexOf("::"));
+
+  const matchedGain = (versionKey: string): number => {
     if (!state.compare.enabled || !state.compare.levelMatch) return 1;
     const a = getPlayable(state.compare.aKey);
     const b = getPlayable(state.compare.bKey);
-    const current = getPlayable(key);
+    const current = getPlayable(versionKey);
     const values = [a?.version.loudnessLufs, b?.version.loudnessLufs].filter(
       (value): value is number => typeof value === "number" && Number.isFinite(value),
     );
@@ -247,51 +257,58 @@ function createPlayer(): PlayerState {
   };
 
   const applyVolumes = () => {
-    for (const [key, el] of audioCache) {
-      el.volume = clampVolume(state.volume) * matchedGain(key);
+    for (const [audioKey, el] of audioCache) {
+      el.volume = clampVolume(state.volume) * matchedGain(versionKeyOfAudioKey(audioKey));
       el.muted = state.muted;
     }
   };
 
-  const activeLoop = (key: string): { startSec: number; endSec: number } | null => {
+  const activeLoop = (audioKey: string): { startSec: number; endSec: number } | null => {
     if (!state.compare.enabled || !state.compare.loopOn || !state.compare.loopRegionId) return null;
-    if (key !== state.compare.aKey && key !== state.compare.bKey) return null;
-    const playable = getPlayable(key);
+    const versionKey = versionKeyOfAudioKey(audioKey);
+    if (versionKey !== state.compare.aKey && versionKey !== state.compare.bKey) return null;
+    const playable = getPlayable(versionKey);
     const region = playable?.release.regions.find((item) => item.id === state.compare.loopRegionId);
     if (!region || region.endSec <= region.startSec) return null;
     return region;
   };
 
-  const audioFor = (key: string): HTMLAudioElement => {
-    const existing = audioCache.get(key);
+  const selectedTrack = (key: string, version: StudioVersion): StudioTrack | undefined => {
+    const tracks = versionTracks(version);
+    const chosen = state.trackKinds[key];
+    return tracks.find((track) => track.kind === chosen) ?? defaultTrack(version) ?? tracks[0];
+  };
+
+  const audioFor = (key: string, track: StudioTrack): HTMLAudioElement => {
+    const audioKey = `${key}::${track.kind}`;
+    const existing = audioCache.get(audioKey);
     if (existing) return existing;
-    const playable = getPlayable(key);
     const audio = new Audio();
     audio.preload = "metadata";
-    if (playable?.version.audio) audio.src = playable.version.audio;
+    audio.src = track.audio;
     audio.volume = clampVolume(state.volume);
     audio.muted = state.muted;
-    audioCache.set(key, audio);
+    audioCache.set(audioKey, audio);
 
     audio.addEventListener("loadedmetadata", () => {
-      if (pendingTime.has(key)) {
-        const target = pendingTime.get(key)!;
-        pendingTime.delete(key);
+      if (pendingTime.has(audioKey)) {
+        const target = pendingTime.get(audioKey)!;
+        pendingTime.delete(audioKey);
         try {
           audio.currentTime = Math.min(target, Number.isFinite(audio.duration) ? audio.duration : target);
         } catch {
           // Ignore transient seek errors while metadata settles.
         }
       }
-      if (activeKey === key) {
+      if (activeAudioKey === audioKey) {
         state.duration = Number.isFinite(audio.duration) ? audio.duration : 0;
         state.loading = false;
         updatePositionState(audio);
       }
     });
     audio.addEventListener("timeupdate", () => {
-      if (activeKey !== key) return;
-      const loop = activeLoop(key);
+      if (activeAudioKey !== audioKey) return;
+      const loop = activeLoop(audioKey);
       if (loop && audio.currentTime >= loop.endSec) {
         try {
           audio.currentTime = loop.startSec;
@@ -306,34 +323,34 @@ function createPlayer(): PlayerState {
       updatePositionState(audio);
     });
     audio.addEventListener("play", () => {
-      if (activeKey === key) {
+      if (activeAudioKey === audioKey) {
         state.playing = true;
         state.error = null;
       }
       updatePositionState(audio);
     });
     audio.addEventListener("playing", () => {
-      if (activeKey === key) {
+      if (activeAudioKey === audioKey) {
         state.playing = true;
         state.buffering = false;
         state.loading = false;
       }
     });
     audio.addEventListener("canplay", () => {
-      if (activeKey === key) {
+      if (activeAudioKey === audioKey) {
         state.loading = false;
         state.buffering = false;
       }
     });
     audio.addEventListener("waiting", () => {
-      if (activeKey === key) state.buffering = true;
+      if (activeAudioKey === audioKey) state.buffering = true;
     });
     audio.addEventListener("pause", () => {
-      if (activeKey === key) state.playing = false;
+      if (activeAudioKey === audioKey) state.playing = false;
       updatePositionState(audio);
     });
     audio.addEventListener("ended", () => {
-      if (activeKey !== key) return;
+      if (activeAudioKey !== audioKey) return;
       if (state.repeat === "one") {
         try {
           audio.currentTime = 0;
@@ -349,7 +366,7 @@ function createPlayer(): PlayerState {
       state.next();
     });
     audio.addEventListener("error", () => {
-      if (activeKey !== key) return;
+      if (activeAudioKey !== audioKey) return;
       state.playing = false;
       state.loading = false;
       state.buffering = false;
@@ -368,16 +385,18 @@ function createPlayer(): PlayerState {
   const playKeyCore = (key: string, options: PlayOptions = {}) => {
     const playable = getPlayable(key);
     if (!playable) return;
-    if (!playable.version.audio) {
+    const track = selectedTrack(key, playable.version);
+    if (!track?.audio) {
       state.error = playable.version.emptyNote ?? "Bản này chưa có file âm thanh.";
       return;
     }
-    const previous = activeKey ? audioCache.get(activeKey) : undefined;
+    const audioKey = `${key}::${track.kind}`;
+    const previous = activeAudioKey ? audioCache.get(activeAudioKey) : undefined;
     const previousTime = previous?.currentTime ?? state.currentTime;
     const previousPlaying = previous ? !previous.paused : state.playing;
-    if (previous && activeKey !== key) previous.pause();
+    if (previous && activeAudioKey !== audioKey) previous.pause();
 
-    const audio = audioFor(key);
+    const audio = audioFor(key, track);
     const targetTime = options.preserveTime ? (options.time ?? previousTime) : (options.startTime ?? state.currentTime ?? 0);
     const seekTime = options.startTime ?? (options.preserveTime ? targetTime : 0);
     if (seekTime > 0) {
@@ -385,13 +404,13 @@ function createPlayer(): PlayerState {
         try {
           audio.currentTime = Math.min(seekTime, Number.isFinite(audio.duration) ? audio.duration : seekTime);
         } catch {
-          pendingTime.set(key, seekTime);
+          pendingTime.set(audioKey, seekTime);
         }
       } else {
-        pendingTime.set(key, seekTime);
+        pendingTime.set(audioKey, seekTime);
       }
     } else {
-      pendingTime.delete(key);
+      pendingTime.delete(audioKey);
       try {
         audio.currentTime = 0;
       } catch {
@@ -399,7 +418,7 @@ function createPlayer(): PlayerState {
       }
     }
 
-    activeKey = key;
+    activeAudioKey = audioKey;
     const queue = options.queue ?? state.queue;
     const queueIndex = queue.indexOf(key);
     const inComparePair = key === state.compare.aKey || key === state.compare.bKey;
@@ -419,7 +438,7 @@ function createPlayer(): PlayerState {
       compare: { ...state.compare, enabled: compareEnabled, activeSide },
     });
     applyVolumes();
-    syncMediaMetadata(playable);
+    syncMediaMetadata(playable, track);
     if (autoplay) library.pushRecent(key);
     if (autoplay || (options.preserveTime && previousPlaying)) {
       void audio.play().catch((err: unknown) => {
@@ -469,7 +488,7 @@ function createPlayer(): PlayerState {
         playReleaseFrom(key, true);
         return;
       }
-      const audio = audioCache.get(key);
+      const audio = activeAudioKey ? audioCache.get(activeAudioKey) : undefined;
       if (!audio) {
         playReleaseFrom(key, true);
         return;
@@ -505,7 +524,7 @@ function createPlayer(): PlayerState {
       } else if (state.repeat === "all") {
         index = 0;
       } else {
-        if (state.currentKey) audioCache.get(state.currentKey)?.pause();
+        if (activeAudioKey) audioCache.get(activeAudioKey)?.pause();
         state.playing = false;
         return;
       }
@@ -528,9 +547,8 @@ function createPlayer(): PlayerState {
       playKeyCore(queue[index], { queue, autoplay: true });
     },
     seek: (seconds: number) => {
-      const key = state.currentKey;
-      if (!key) return;
-      const audio = audioCache.get(key);
+      if (!state.currentKey || !activeAudioKey) return;
+      const audio = audioCache.get(activeAudioKey);
       if (!audio) return;
       const max = Number.isFinite(audio.duration) ? audio.duration : seconds;
       const target = Math.min(Math.max(0, seconds), max);
@@ -538,10 +556,10 @@ function createPlayer(): PlayerState {
         try {
           audio.currentTime = target;
         } catch {
-          pendingTime.set(key, target);
+          pendingTime.set(activeAudioKey, target);
         }
       } else {
-        pendingTime.set(key, target);
+        pendingTime.set(activeAudioKey, target);
       }
       state.currentTime = target;
       updatePositionState(audio);
@@ -621,7 +639,7 @@ function createPlayer(): PlayerState {
     setCompareSide: (side: CompareSide) => {
       const target = side === "A" ? state.compare.aKey : state.compare.bKey;
       if (!target) return;
-      const oldAudio = state.currentKey ? audioCache.get(state.currentKey) : undefined;
+      const oldAudio = activeAudioKey ? audioCache.get(activeAudioKey) : undefined;
       const time = oldAudio ? oldAudio.currentTime : state.currentTime;
       const wasPlaying = oldAudio ? !oldAudio.paused : state.playing;
       if (state.currentKey === target) {
@@ -654,6 +672,28 @@ function createPlayer(): PlayerState {
       state.compare = { ...state.compare, enabled: false, loopOn: false };
       applyVolumes();
     },
+    setTrackKind: (key: string, kind: string) => {
+      const playable = getPlayable(key);
+      if (!playable) return;
+      const tracks = versionTracks(playable.version);
+      if (!tracks.some((track) => track.kind === kind)) return;
+      if (selectedTrack(key, playable.version)?.kind === kind) return;
+      if (state.currentKey === key) {
+        const oldAudio = activeAudioKey ? audioCache.get(activeAudioKey) : undefined;
+        const time = oldAudio?.currentTime ?? state.currentTime;
+        const wasPlaying = oldAudio ? !oldAudio.paused : state.playing;
+        oldAudio?.pause();
+        state.trackKinds = { ...state.trackKinds, [key]: kind };
+        playKeyCore(key, {
+          preserveTime: true,
+          time,
+          queue: state.queue,
+          autoplay: wasPlaying,
+        });
+      } else {
+        state.trackKinds = { ...state.trackKinds, [key]: kind };
+      }
+    },
   });
 
   return state;
@@ -681,6 +721,18 @@ watch(
 );
 
 export const activePlayable = computed(() => getPlayable(player.currentKey));
+
+export function selectedTrackFor(key: string, version: StudioVersion): StudioTrack | undefined {
+  const tracks = versionTracks(version);
+  const chosen = player.trackKinds[key];
+  return tracks.find((track) => track.kind === chosen) ?? defaultTrack(version) ?? tracks[0];
+}
+
+export const activeTrack = computed(() =>
+  activePlayable.value
+    ? selectedTrackFor(activePlayable.value.key, activePlayable.value.version)
+    : undefined,
+);
 
 export function defaultPairForRelease(releaseId: string): [string, string] {
   const release = releases.find((item) => item.id === releaseId);

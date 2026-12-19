@@ -51,6 +51,14 @@ export interface CompareRegion {
   endSec: number;
 }
 
+export interface StudioTrack {
+  kind: string;
+  label: string;
+  audio: string;
+  note?: string;
+  peaks?: number[];
+}
+
 export interface StudioVersion {
   id: string;
   number: string;
@@ -63,6 +71,7 @@ export interface StudioVersion {
   note?: string;
   chips?: string[];
   audio?: string | null;
+  tracks?: StudioTrack[];
   peaks?: number[];
   duration?: string;
   loudnessLufs?: number;

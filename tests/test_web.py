@@ -108,12 +108,16 @@ def test_build_site_uses_bundled_template_and_copies_audio(tmp_path):
     assert release["artist"] == "ToiKhoi"
     versions = release["versions"]
     assert [version["title"] for version in versions] == ["Version One", "No audio"]
-    assert versions[0]["audio"] == "audio/v1-1-beat.wav"
+    assert versions[0]["audio"] == "audio/v1-2-final.wav"
+    assert versions[0]["tracks"] == [
+        {"kind": "beat", "label": "Beat", "audio": "audio/v1-1-beat.wav", "note": "WAV"},
+        {"kind": "final", "label": "Final", "audio": "audio/v1-2-final.wav", "note": "WAV"},
+    ]
     assert versions[0]["featured"] is True
     assert versions[0]["badge"] == "Live"
     assert versions[0]["chips"] == ["wav", "beat"]
-    assert versions[0]["audio"] == "audio/v1-1-beat.wav"
     assert versions[1]["audio"] is None
+    assert versions[1]["tracks"] == []
     assert versions[1]["emptyNote"] == "Coming soon"
 
     with pytest.raises(ValueError, match="already exists"):
@@ -193,6 +197,52 @@ sections:
     assert version["changelog"] == ["Vocal-first mix"]
     assert version["loudnessLufs"] == -17.8
     assert version["peaks"] == [0.2, 0.8, 0.4]
+    assert version["audio"] == "audio/v4-1-final.wav"
+    assert version["tracks"] == [
+        {
+            "kind": "final",
+            "label": "Final",
+            "audio": "audio/v4-1-final.wav",
+            "peaks": [0.2, 0.8, 0.4],
+        }
+    ]
+
+
+def test_build_site_selects_first_track_without_final_and_supports_url_tracks(tmp_path):
+    (tmp_path / "beat.wav").write_bytes(b"RIFF-beat")
+    (tmp_path / "acoustic.wav").write_bytes(b"RIFF-acoustic")
+    manifest_path = tmp_path / "site.yaml"
+    manifest_path.write_text(
+        """
+title: "Tracks"
+sections:
+  - id: v1
+    title: "One"
+    audio:
+      - label: "Beat"
+        file: "beat.wav"
+        kind: "beat"
+      - label: "Acoustic"
+        file: "acoustic.wav"
+        kind: "acoustic"
+  - id: v2
+    title: "Two"
+    empty_note: "Missing file is skipped"
+    audio:
+      - label: "URL only"
+        url: "https://example.test/live.mp3"
+        kind: "final"
+""".strip(),
+        encoding="utf-8",
+    )
+    out = tmp_path / "dist"
+    build_site(load_site_manifest(manifest_path), source_dir=tmp_path, out_dir=out)
+    data = _studio_data((out / "index.html").read_text(encoding="utf-8"))
+    versions = data["releases"][0]["versions"]
+    assert versions[0]["audio"] == "audio/v1-1-beat.wav"
+    assert [track["kind"] for track in versions[0]["tracks"]] == ["beat", "acoustic"]
+    assert versions[1]["audio"] == "https://example.test/live.mp3"
+    assert versions[1]["tracks"][0]["audio"] == "https://example.test/live.mp3"
 
 
 def test_build_site_applies_site_branding_and_custom_css(tmp_path):
@@ -668,7 +718,7 @@ def test_multi_release_manifest_and_versions(tmp_path):
     data = _studio_data((out / "index.html").read_text(encoding="utf-8"))
     assert [release["id"] for release in data["releases"]] == ["test-show", "loi-hua"]
     first, second = data["releases"]
-    assert first["versions"][0]["audio"] == "audio/test-show-v1-1-beat.wav"
+    assert first["versions"][0]["audio"] == "audio/test-show-v1-2-final.wav"
     assert second["artwork"] == "assets/loi-hua-artwork.svg"
     assert second["versions"][0]["audio"] == "audio/loi-hua-v1-1-final.wav"
     assert second["versions"][0]["featured"] is True
