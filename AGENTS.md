@@ -159,5 +159,6 @@ Use [Phosphor Icons](https://github.com/phosphor-icons/homepage#phosphor-icons) 
 - [`presets/AGENTS.md`](presets/AGENTS.md) — YAML preset library rules and schemas.
 - [`docs/AGENTS.md`](docs/AGENTS.md) — architecture, API, algorithm and development documentation rules.
 - [`examples/AGENTS.md`](examples/AGENTS.md) — runnable usage examples and sample configs.
+- [`web/AGENTS.md`](web/AGENTS.md) — Studio Noir Vue/Tailwind frontend source, demo assets and single-file template build.
 
 Root owns `benchmarks/`, `schemas/`, `pyproject.toml`, `justfile`, `README.md`, `.github/` and this DOX rail.

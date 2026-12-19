@@ -72,7 +72,7 @@ from toikhoi_kit.core import (
 | rhythm | `rhythm/*`, `presets/drums/*` | `DrumPattern`, `load_preset`, `list_presets`, `render_pattern` |
 | synthesis | `synthesis/*` | `adsr`, oscillators, `drum_hit`, `render_drum_pattern` |
 | samples | `samples/*` | `Sample`, `SampleRegistry`, `SlipSoundClient`/`SlipSoundConnection`, `load_connection`, `install_opencode_mcp` |
-| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `load_site_manifest`, `save_site_manifest`, `add_section_audio`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
+| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `Credit`, `LyricLine`, `LyricWord`, `ProductionNote`, `SocialLink`, `CompareRegion`, `load_site_manifest`, `save_site_manifest`, `add_section_audio`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
 | lyrics | `lyrics/*`, `infrastructure/*` | `LyricsArtifact`, `LyricLine`, `LyricWord`, `transcribe_audio`, `normalize_raw`, `validate_artifact`, `build_context`, exporters |
 | packs | `packs/*` | `PackManifest`, `PackMeta`, `CollectionFile`, `Asset`, `PackValidator`, `load_pack`, `PackRegistry`, `RegisteredPack`, `FreshnessMode`, `PackCompiler`, `CompileResult`, `Catalog`, `AssetResolver`, `SearchQuery`, `SearchResult`, `SearchHit`, `PackDiagnostic`, `PackValidationError`, `PackConflictError`, `PackNotFoundError`, `StaleCatalogError`, `cache_dir`, `config_dir`, `share_dir`, `redact_url`, `resolve_source`, `source_cache_dir` |
 | arrangement | `arrangement/*` | `Song`, `Section`, `load_song`, `save_song`, `diff_arrangements` |
@@ -143,15 +143,34 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   the file to the project's `.gitignore` in git repos. Tokens rotate per app launch, so
   reinstall after a Slip Sound restart. Tests use `httpx.MockTransport`; no real HTTP.
 
-### Web showcase + here.now hosting (`web/`, `cli/commands/web.py`)
+### Studio Noir release sites + here.now hosting (`web/`, `cli/commands/web.py`)
 
-- `tk web build <manifest.yaml> [-o DIR] [--force]` renders the bundled self-contained responsive
-  showcase template (`web/template.py`, dark/light theme, accessible custom audio players,
-  one-at-a-time playback, Phosphor inline icons) into `DIR/index.html` + `audio/`.
-- Manifest shape: top-level `title`, optional `eyebrow`, `subtitle`, `meta` (list), `footer`,
-  `lang`; `sections` list with `id`, `title`, `subtitle`, `description`, `badge`,
-  `featured`, `chips`, `empty_note`, `audio` items each needing exactly one of `file`
-  (relative to manifest dir) or `url`, plus `label`, `note`, `kind`. Extra keys are rejected.
+- `tk web build <manifest.yaml> [-o DIR] [--force]` renders the bundled **Studio Noir** static
+  music release platform (`web/template.py` injects manifest JSON into the checked-in
+  single-file Vue 3 + Tailwind app `web/studio_template.html`) into `DIR/index.html`, `audio/`
+  and optional `assets/artwork.*`. Frontend source and build workflow live in `web/studio-noir/`
+  (see `web/AGENTS.md`); never hand-edit `studio_template.html`.
+- Features: persistent global audio player (single `HTMLAudioElement` cache behind route
+  changes, interactive canvas waveform seek, queue, prev/next, shuffle/repeat, volume/mute,
+  Media Session API, loading/buffering/error/retry), mobile mini player + full-screen Now
+  Playing overlay with swipe-down dismiss, dark/light Studio Noir tokens, artwork-derived
+  accent extraction, localStorage library (favorites, recently played, theme, player prefs),
+  synced clickable lyrics, credits, production notes, A/B version comparison preserving
+  playhead when switching sides, loudness level-matching, loop regions, blind mode and
+  version changelog. Hash routes: `#/`, `#/releases`, `#/release/<id>`, `.../compare`,
+  `.../lyrics`, `.../credits`, `.../notes`, `#/library`, `#/about` (no backend, no rewrites).
+- Manifest shape (extra keys rejected): top-level `title`, optional `eyebrow`, `subtitle`,
+  `meta`, `footer`, `lang`, `artist` (default `ToiKhoi`), `release_id`, `artwork` (relative
+  file copied to `assets/artwork.<ext>`, or http(s)/data URL), `accent`, `release_type`,
+  `year`, `release_date`, `bpm`, `key`, `duration`, `story`, `credits` (`role`/`name`),
+  `lyrics` (`text`, optional `start_ms`/`end_ms`, optional `words`), `notes`
+  (`title`/`date`/`body`), `links` (`label`/`url`), `regions`
+  (`id`/`label`/`start_sec`/`end_sec`), and `sections` (at least one). Each section maps to
+  a version: `id`, `title`, optional `subtitle`, `description`, `badge`, `featured`,
+  `chips`, `empty_note`, `changelog`, `loudness_lufs`, `released`, `duration`, and `audio`
+  tracks (`label`, exactly one of `file`/`url`, optional `note`, `kind`, `peaks`). The first
+  audio track with a resolved source is the version's primary playback source; all audio files
+  are still copied under `audio/`.
 - `tk web add-audio <manifest> --section-id ID --audio [KIND:]LABEL=PATH ... [--title T] ...`
   appends tracks to an existing section or creates a new one, writes the manifest via
   `save_site_manifest`, rebuilds into `<out>` or sibling `site/` and republishes incrementally to
@@ -165,8 +184,8 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   URLs. State (claim token, live version, path) lives in `<site>/.herenow/state.json`;
   `.git`, `__pycache__`, `.DS_Store`, `.herenow/{state,fork-meta,credentials}` and `.env*`
   (except example/sample/template) are never published. `web/herenow.py` owns the HTTP client,
-  `web/site.py` owns manifest/build, CLI stays thin and lazy. Tests: `tests/test_web.py`
-  (mock `httpx.MockTransport`; no real network).
+  `web/site.py` owns manifest/build, `web/template.py` owns payload mapping/injection, CLI stays
+  thin and lazy. Tests: `tests/test_web.py` (mock `httpx.MockTransport`; no real network).
 
 ### Lyrics engine (`lyrics/`, `cli/commands/vocal_lyrics.py`)
 

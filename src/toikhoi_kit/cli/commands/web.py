@@ -1,4 +1,4 @@
-"""`tk web` commands: build beautiful audio showcase sites and publish to here.now."""
+"""`tk web` commands: build Studio Noir music release sites and publish to here.now."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from ..output import CommandResult
 
 web_app = typer.Typer(
     no_args_is_help=True,
-    help="Beautiful static audio showcase sites and here.now hosting.",
+    help="Studio Noir static music release sites (player, A/B compare, lyrics) and here.now hosting.",
 )
 
 
@@ -323,7 +323,7 @@ def web_build(
     fmt: OutputFormat = None,
     as_json: JsonFlag = False,
 ) -> None:
-    """Build a static audio showcase site using the bundled beautiful template."""
+    """Build a Studio Noir static music release site with the bundled template."""
     run_command(
         "web build",
         lambda: web_build_impl(manifest, out=out, force=force),
