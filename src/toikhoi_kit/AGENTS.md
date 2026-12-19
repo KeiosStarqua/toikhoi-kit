@@ -72,7 +72,7 @@ from toikhoi_kit.core import (
 | rhythm | `rhythm/*`, `presets/drums/*` | `DrumPattern`, `load_preset`, `list_presets`, `render_pattern` |
 | synthesis | `synthesis/*` | `adsr`, oscillators, `drum_hit`, `render_drum_pattern` |
 | samples | `samples/*` | `Sample`, `SampleRegistry`, `SlipSoundClient`/`SlipSoundConnection`, `load_connection`, `install_opencode_mcp` |
-| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `Credit`, `LyricLine`, `LyricWord`, `ProductionNote`, `SocialLink`, `CompareRegion`, `load_site_manifest`, `save_site_manifest`, `add_section_audio`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
+| web | `web/*` | `SiteManifest`, `SiteSection`, `AudioTrack`, `Credit`, `LyricLine`, `LyricWord`, `ProductionNote`, `SocialLink`, `CompareRegion`, `load_site_manifest`, `save_site_manifest`, `add_section_audio`, `build_site`, `SiteBuildResult`, `publish_site`, `PublishResult`, `HostedSite`, `HostedSiteList`, `list_sites`, `HereNowError`, `collect_site_files`, `resolve_api_key` |
 | lyrics | `lyrics/*`, `infrastructure/*` | `LyricsArtifact`, `LyricLine`, `LyricWord`, `transcribe_audio`, `normalize_raw`, `validate_artifact`, `build_context`, exporters |
 | packs | `packs/*` | `PackManifest`, `PackMeta`, `CollectionFile`, `Asset`, `PackValidator`, `load_pack`, `PackRegistry`, `RegisteredPack`, `FreshnessMode`, `PackCompiler`, `CompileResult`, `Catalog`, `AssetResolver`, `SearchQuery`, `SearchResult`, `SearchHit`, `PackDiagnostic`, `PackValidationError`, `PackConflictError`, `PackNotFoundError`, `StaleCatalogError`, `cache_dir`, `config_dir`, `share_dir`, `redact_url`, `resolve_source`, `source_cache_dir` |
 | arrangement | `arrangement/*` | `Song`, `Section`, `load_song`, `save_song`, `diff_arrangements` |
@@ -159,23 +159,51 @@ lazy `app` attribute; `app.py` loads domain and alias command modules on first d
   playhead when switching sides, loudness level-matching, loop regions, blind mode and
   version changelog. Hash routes: `#/`, `#/releases`, `#/release/<id>`, `.../compare`,
   `.../lyrics`, `.../credits`, `.../notes`, `#/library`, `#/about` (no backend, no rewrites).
-- Manifest shape (extra keys rejected): top-level `title`, optional `eyebrow`, `subtitle`,
-  `meta`, `footer`, `lang`, `artist` (default `ToiKhoi`), `release_id`, `artwork` (relative
-  file copied to `assets/artwork.<ext>`, or http(s)/data URL), `accent`, `release_type`,
-  `year`, `release_date`, `bpm`, `key`, `duration`, `story`, `credits` (`role`/`name`),
-  `lyrics` (`text`, optional `start_ms`/`end_ms`, optional `words`), `notes`
-  (`title`/`date`/`body`), `links` (`label`/`url`), `regions`
-  (`id`/`label`/`start_sec`/`end_sec`), and `sections` (at least one). Each section maps to
-  a version: `id`, `title`, optional `subtitle`, `description`, `badge`, `featured`,
-  `chips`, `empty_note`, `changelog`, `loudness_lufs`, `released`, `duration`, and `audio`
-  tracks (`label`, exactly one of `file`/`url`, optional `note`, `kind`, `peaks`). The first
-  audio track with a resolved source is the version's primary playback source; all audio files
-  are still copied under `audio/`.
+- Manifest shape (extra keys rejected): one release is either a legacy single-release
+  manifest (top-level release fields + `sections`) or a multi-release site (`releases:
+  list[ReleaseManifest]` + top-level site `title`, optional `eyebrow`, `subtitle`, `meta`,
+  `footer`, `lang`); mixing top-level `sections` and `releases` is rejected. Release fields:
+  `title`, `artist` (default `ToiKhoi`), `release_id`, `artwork` (relative file copied to
+  `assets/artwork.<ext>` single release or `assets/<release_id>-artwork.<ext>` multi, or
+  http(s)/data URL), `accent`, `subtitle`, `release_type`, `year`, `release_date`, `bpm`,
+  `key`, `duration`, `story`, `credits` (`role`/`name`), `lyrics` (`text`, optional
+  `start_ms`/`end_ms`, optional `words`), `notes` (`title`/`date`/`body`), `links`
+  (`label`/`url`), `regions` (`id`/`label`/`start_sec`/`end_sec`), and `sections` (versions).
+  Each section maps to a version: `id`, `title`, optional `subtitle`, `description`, `badge`,
+  `featured`, `chips`, `empty_note`, `changelog`, `loudness_lufs`, `released`, `duration`, and
+  `audio` tracks (`label`, exactly one of `file`/`url`, optional `note`, `kind`, `peaks`). The
+  first audio track with a resolved source is the version's primary playback source; all
+  audio files are still copied under `audio/` (multi-release filenames are prefixed with
+  `<release_id>-`). Release ids derive from `release_id` or a slug of `title` and must be
+  unique.
+- `tk web release add <manifest> <release_id> --title T ...` registers a new song/release;
+  a legacy single-release manifest is converted to multi-release automatically (existing
+  release becomes the first `releases` entry, top-level site metadata is preserved). Options:
+  `--artist`, `--type`, `--year`, `--release-date`, `--bpm`, `--key`, `--duration`,
+  `--subtitle`, `--story`, `--artwork`, `--accent`, repeatable `--credit "Role=Name"` and
+  `--link "Label=URL"`. Saves the manifest atomically; if `--out` is given or a sibling
+  `site/index.html` exists it rebuilds the static site (never auto-publishes).
+- `tk web version add <manifest> <release_id> <version_id> --title T [--audio SPEC ...]`
+  registers a version under a release; options include `--featured` (clears previous
+  featured flags), `--badge`, `--subtitle`, `--description`, repeatable `--chip` and
+  `--changelog`, `--loudness-lufs`, `--released`, `--duration`, `--out`. Audio specs follow
+  `add-audio` (relative to CWD, stored relative to manifest dir). Saves and conditionally
+  rebuilds like `release add`; `--dry-run` mutates nothing.
 - `tk web add-audio <manifest> --section-id ID --audio [KIND:]LABEL=PATH ... [--title T] ...`
-  appends tracks to an existing section or creates a new one, writes the manifest via
+  (plus optional `--release-id` for multi-release manifests) appends tracks to an existing
+  section or creates a new one, writes the manifest via
   `save_site_manifest`, rebuilds into `<out>` or sibling `site/` and republishes incrementally to
   the slug inferred from the site's single publish state (or `--slug`). here.now still creates a
   new Site version per publish; unchanged files are hash-skipped. `--dry-run` mutates nothing.
+- `tk web list [--scope-all] [--account WORKSPACE] [--folder NAME] [--limit 1-100] [--json]`
+  lists here.now Sites in the authenticated account via `GET /api/v1/publishes` (paginated
+  client-side with `nextCursor`; API key required, resolved like publish). `--scope-all` maps to
+  `scope=all` (personal + shared + joined workspace Sites) and cannot be combined with
+  `--account`/`--folder`; `--folder` filters by dashboard folder name/id (or `none`); `--account`
+  selects a workspace via `X-HereNow-Account`. JSON `data` is `{sites, count, next_cursor,
+  scope, auth_mode, account, base_url}`; each site row carries slug/siteUrl/status/version ids/
+  folder/primaryUrl/ownership/workspace/display fields. `web/herenow.py` owns the API client
+  (`list_sites`, `HostedSite`, `HostedSiteList`).
 - `tk web publish <site-dir|manifest.yaml> [--slug SLUG] [--overwrite] [--dry-run] ...` uploads
   via the here.now three-step API (`POST/PUT /api/v1/publish`, presigned uploads, finalize with
   `finalize_in_flight` retries). Passing a manifest builds into `<out>` or sibling `site/` first.

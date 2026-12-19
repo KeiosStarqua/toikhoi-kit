@@ -743,7 +743,10 @@ def web_version_add(
     title: Annotated[str, typer.Option("--title", help="Version title.")],
     audio: Annotated[
         list[str] | None,
-        typer.Option("--audio", help="Track spec 'LABEL=PATH' or 'KIND:LABEL=PATH' (repeatable)."),
+        typer.Option(
+            "--audio",
+            help="Track spec 'LABEL=PATH' or 'KIND:LABEL=PATH' (relative to CWD; repeatable).",
+        ),
     ] = None,
     subtitle: Annotated[str | None, typer.Option("--subtitle", help="Version subtitle.")] = None,
     description: Annotated[
@@ -792,6 +795,87 @@ def web_version_add(
             duration=duration,
             out=out,
             dry_run=dry_run,
+        ),
+        fmt=fmt,
+        as_json=as_json,
+    )
+
+
+def web_list_impl(
+    *,
+    api_key: str | None = None,
+    base_url: str = "https://here.now",
+    account: str | None = None,
+    scope_all: bool = False,
+    folder: str | None = None,
+    limit: int = 100,
+) -> CommandResult:
+    """List here.now Sites in the authenticated account (personal or workspace)."""
+    from ...web.herenow import HereNowError, list_sites
+
+    try:
+        listed = list_sites(
+            api_key=api_key,
+            base_url=base_url,
+            account=account,
+            scope_all=scope_all,
+            folder=folder,
+            limit=limit,
+            all_pages=True,
+        )
+    except HereNowError as exc:
+        raise _publish_failure(exc) from exc
+    except ValueError as exc:
+        raise CLIError(str(exc), ExitCode.VALIDATION) from exc
+
+    payload = listed.to_dict()
+    human: list[str] = []
+    if not listed.sites:
+        human.append(f"0 site(s) on {listed.base_url} ({listed.auth_mode})")
+    else:
+        human.append(f"{len(listed.sites)} site(s) on {listed.base_url} ({listed.auth_mode})")
+        for site in listed.sites:
+            folder_label = f" [{site.folder_name}]" if site.folder_name else ""
+            name_label = f" — {site.display_name}" if site.display_name else ""
+            human.append(f"{site.site_url}{name_label}{folder_label}")
+            human.append(f"  slug: {site.slug} · status: {site.status}")
+    return CommandResult(data=payload, human=human)
+
+
+@web_app.command("list")
+def web_list(
+    api_key: Annotated[
+        str | None, typer.Option("--api-key", help="here.now API key override.")
+    ] = None,
+    base_url: Annotated[
+        str, typer.Option("--base-url", help="here.now API base URL.")
+    ] = "https://here.now",
+    account: Annotated[
+        str | None,
+        typer.Option("--account", help="Workspace account selector (subdomain or id)."),
+    ] = None,
+    scope_all: Annotated[
+        bool,
+        typer.Option("--scope-all", help="Include shared and joined workspace Sites."),
+    ] = False,
+    folder: Annotated[
+        str | None,
+        typer.Option("--folder", help="Filter by dashboard folder name or id (or 'none')."),
+    ] = None,
+    limit: Annotated[int, typer.Option("--limit", help="Page size per API request (1-100).")] = 100,
+    fmt: OutputFormat = None,
+    as_json: JsonFlag = False,
+) -> None:
+    """List here.now Sites managed by the authenticated account."""
+    run_command(
+        "web list",
+        lambda: web_list_impl(
+            api_key=api_key,
+            base_url=base_url,
+            account=account,
+            scope_all=scope_all,
+            folder=folder,
+            limit=limit,
         ),
         fmt=fmt,
         as_json=as_json,

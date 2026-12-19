@@ -15,6 +15,8 @@ from toikhoi_kit.cli import app
 from toikhoi_kit.web import (
     AudioTrack,
     HereNowError,
+    HostedSite,
+    HostedSiteList,
     PublishResult,
     SiteSection,
     add_release,
@@ -22,6 +24,7 @@ from toikhoi_kit.web import (
     add_version,
     build_site,
     collect_site_files,
+    list_sites,
     load_site_manifest,
     publish_site,
     release_identifier,
@@ -704,3 +707,140 @@ def test_cli_web_release_and_version_add_rebuilds_site(tmp_path, monkeypatch):
     assert new_version["featured"] is True
     assert new_version["changelog"] == ["First cut"]
     assert new_version["loudnessLufs"] == -17.5
+
+
+def test_list_sites_parses_pagination_and_account_params():
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        assert request.headers["authorization"] == "Bearer test-key"
+        assert request.headers["x-herenow-client"] == "toikhoi-kit"
+        cursor = request.url.params.get("cursor")
+        if cursor is None:
+            return httpx.Response(
+                200,
+                json={
+                    "publishes": [
+                        {
+                            "slug": "kham-pha",
+                            "siteUrl": "https://kham-pha.here.now/",
+                            "updatedAt": "2026-12-19T05:00:00.000Z",
+                            "expiresAt": None,
+                            "status": "active",
+                            "currentVersionId": "ver-1",
+                            "pendingVersionId": None,
+                            "folder": {"id": "f1", "name": "Music"},
+                        },
+                        {
+                            "slug": "demo-two",
+                            "siteUrl": "https://demo-two.here.now/",
+                            "updatedAt": "2026-12-18T05:00:00.000Z",
+                            "expiresAt": None,
+                            "status": "active",
+                            "currentVersionId": None,
+                            "pendingVersionId": None,
+                            "folder": None,
+                            "displayName": "Demo Two",
+                            "primaryUrl": "https://demo.acme.here.now/",
+                            "ownership": "workspace",
+                            "workspace": {"displayName": "Acme", "subdomain": "acme"},
+                        },
+                    ],
+                    "nextCursor": "cur-2",
+                },
+            )
+        assert cursor == "cur-2"
+        return httpx.Response(
+            200,
+            json={
+                "publishes": [
+                    {
+                        "slug": "third-site",
+                        "siteUrl": "https://third-site.here.now/",
+                        "updatedAt": "2026-12-17T05:00:00.000Z",
+                        "expiresAt": "2026-12-20T05:00:00.000Z",
+                        "status": "active",
+                        "currentVersionId": "ver-9",
+                        "pendingVersionId": "ver-10",
+                        "folder": {"id": "f2", "name": "Archive"},
+                    }
+                ],
+                "nextCursor": None,
+            },
+        )
+
+    result = list_sites(
+        api_key="test-key",
+        transport=httpx.MockTransport(handler),
+        scope_all=False,
+        folder="Music",
+        limit=2,
+        all_pages=True,
+    )
+    assert [site.slug for site in result.sites] == ["kham-pha", "demo-two", "third-site"]
+    assert result.next_cursor is None
+    assert result.sites[0].folder_name == "Music"
+    assert result.sites[1].display_name == "Demo Two"
+    assert result.sites[1].ownership == "workspace"
+    assert result.sites[1].workspace_subdomain == "acme"
+    assert result.sites[2].pending_version_id == "ver-10"
+    assert result.sites[2].expires_at == "2026-12-20T05:00:00.000Z"
+    assert [call.url.params.get("cursor") for call in calls] == [None, "cur-2"]
+    assert all(call.url.params.get("folder") == "Music" for call in calls)
+    assert all(call.url.params.get("limit") == "2" for call in calls)
+
+    # scope=all cannot be combined with folder or workspace account selector
+    with pytest.raises(ValueError, match="scope_all"):
+        list_sites(
+            api_key="test-key",
+            scope_all=True,
+            account="acme",
+            transport=httpx.MockTransport(handler),
+        )
+    # missing API key is rejected before any HTTP request
+    with pytest.raises(HereNowError, match="API key"):
+        list_sites(transport=httpx.MockTransport(handler))
+
+
+def test_cli_web_list_outputs_sites(tmp_path, monkeypatch):
+    from toikhoi_kit.web import herenow as herenow_module
+
+    sites = HostedSiteList(
+        sites=[
+            HostedSite(
+                slug="kham-pha",
+                site_url="https://kham-pha.here.now/",
+                status="active",
+                folder_name="Music",
+                display_name="Khám Phá",
+                current_version_id="ver-1",
+            ),
+            HostedSite(
+                slug="second",
+                site_url="https://second.here.now/",
+                status="active",
+            ),
+        ],
+        auth_mode="authenticated",
+        base_url="https://here.now",
+    )
+
+    def fake_list_sites(**kwargs: Any) -> HostedSiteList:
+        assert kwargs["folder"] == "Music"
+        assert kwargs["scope_all"] is False
+        return sites
+
+    monkeypatch.setattr(herenow_module, "list_sites", fake_list_sites)
+    result = runner.invoke(
+        app,
+        ["web", "list", "--folder", "Music", "--json"],
+    )
+    assert result.exit_code == 0, result.stdout + result.stderr
+    payload = json.loads(result.stdout)
+    assert payload["command"] == "web list"
+    data = payload["data"]
+    assert data["count"] == 2
+    assert [site["slug"] for site in data["sites"]] == ["kham-pha", "second"]
+    assert data["sites"][0]["folder_name"] == "Music"
+    assert data["sites"][0]["site_url"] == "https://kham-pha.here.now/"

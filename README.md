@@ -127,9 +127,12 @@ tk slip-sound install --project-dir .   # merges MCP entry into .opencode/openco
 
 # Studio Noir release site + here.now hosting (Vue 3 + Tailwind single-file template)
 tk web build site.yaml -o dist          # persistent player, versions, A/B compare, lyrics
-tk web add-audio site.yaml --section-id v7 --title "v7 Demo" --audio "Final=exports/v7.wav"
+tk web release add site.yaml kham-pha --title "Khám Phá" --artist ToiKhoi --year 2026
+tk web version add site.yaml kham-pha v7 --title "v7 Final mix" --audio "Final=exports/v7.wav" --featured
+tk web add-audio site.yaml --release-id kham-pha --section-id v7 --audio "Stems=v7-stems.wav"
 tk web publish dist --slug my-song --dry-run
 tk web publish site.yaml --title "My Song"   # build + publish in one step
+tk web list --scope-all                # list your here.now Sites (account + shared/workspaces)
 
 # Agent skills
 tk --skills

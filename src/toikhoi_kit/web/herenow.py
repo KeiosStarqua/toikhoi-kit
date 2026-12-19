@@ -250,6 +250,207 @@ def _read_state(state_path: Path) -> dict[str, Any]:
     return payload
 
 
+@dataclass
+class HostedSite:
+    """One here.now Site in an account's Site list."""
+
+    slug: str
+    site_url: str
+    updated_at: str = ""
+    expires_at: str | None = None
+    status: str = ""
+    current_version_id: str | None = None
+    pending_version_id: str | None = None
+    folder_id: str | None = None
+    folder_name: str | None = None
+    primary_url: str | None = None
+    display_name: str | None = None
+    display_description: str | None = None
+    ownership: str | None = None
+    workspace_name: str | None = None
+    workspace_subdomain: str | None = None
+    content_updated_at: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "slug": self.slug,
+            "site_url": self.site_url,
+            "updated_at": self.updated_at,
+            "expires_at": self.expires_at,
+            "status": self.status,
+            "current_version_id": self.current_version_id,
+            "pending_version_id": self.pending_version_id,
+            "folder_id": self.folder_id,
+            "folder_name": self.folder_name,
+            "primary_url": self.primary_url,
+            "display_name": self.display_name,
+            "display_description": self.display_description,
+            "ownership": self.ownership,
+            "workspace_name": self.workspace_name,
+            "workspace_subdomain": self.workspace_subdomain,
+            "content_updated_at": self.content_updated_at,
+        }
+
+
+@dataclass
+class HostedSiteList:
+    """Result of listing here.now Sites in the selected account."""
+
+    sites: list[HostedSite] = field(default_factory=list)
+    next_cursor: str | None = None
+    scope: str | None = None
+    auth_mode: str = "authenticated"
+    account: str | None = None
+    base_url: str = DEFAULT_BASE_URL
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "sites": [site.to_dict() for site in self.sites],
+            "count": len(self.sites),
+            "next_cursor": self.next_cursor,
+            "scope": self.scope,
+            "auth_mode": self.auth_mode,
+            "account": self.account,
+            "base_url": self.base_url,
+        }
+
+
+def _hosted_site_from_payload(item: dict[str, Any]) -> HostedSite:
+    folder = item.get("folder")
+    folder_id = folder.get("id") if isinstance(folder, dict) else None
+    folder_name = folder.get("name") if isinstance(folder, dict) else None
+    workspace = item.get("workspace")
+    workspace_name = workspace.get("displayName") if isinstance(workspace, dict) else None
+    workspace_subdomain = workspace.get("subdomain") if isinstance(workspace, dict) else None
+
+    def optional_str(value: Any) -> str | None:
+        return value if isinstance(value, str) else None
+
+    slug = item.get("slug")
+    site_url = item.get("siteUrl")
+    if not isinstance(slug, str) or not isinstance(site_url, str):
+        raise HereNowError("here.now site list entry missing slug/siteUrl")
+    return HostedSite(
+        slug=slug,
+        site_url=site_url,
+        updated_at=optional_str(item.get("updatedAt")) or "",
+        expires_at=optional_str(item.get("expiresAt")),
+        status=optional_str(item.get("status")) or "",
+        current_version_id=optional_str(item.get("currentVersionId")),
+        pending_version_id=optional_str(item.get("pendingVersionId")),
+        folder_id=optional_str(folder_id),
+        folder_name=optional_str(folder_name),
+        primary_url=optional_str(item.get("primaryUrl")),
+        display_name=optional_str(item.get("displayName")),
+        display_description=optional_str(item.get("displayDescription")),
+        ownership=optional_str(item.get("ownership")),
+        workspace_name=optional_str(workspace_name),
+        workspace_subdomain=optional_str(workspace_subdomain),
+        content_updated_at=optional_str(item.get("contentUpdatedAt")),
+    )
+
+
+def list_sites(
+    *,
+    api_key: str | None = None,
+    base_url: str = DEFAULT_BASE_URL,
+    account: str | None = None,
+    scope_all: bool = False,
+    folder: str | None = None,
+    limit: int = 100,
+    cursor: str | None = None,
+    all_pages: bool = False,
+    max_pages: int = 20,
+    client: str = "toikhoi-kit",
+    allow_nonherenow_base_url: bool = False,
+    transport: httpx.BaseTransport | None = None,
+) -> HostedSiteList:
+    """List Sites visible to the authenticated here.now account.
+
+    ``scope_all`` lists personal, shared and workspace Sites (cannot be combined with
+    ``account`` or ``folder``, matching the here.now API contract).
+    """
+    key, _source = resolve_api_key(api_key)
+    if not key:
+        raise HereNowError(
+            "here.now API key required to list account Sites; "
+            "set HERENOW_API_KEY or ~/.herenow/credentials",
+            code="authentication_required",
+        )
+    base = base_url.rstrip("/")
+    if base not in _TRUSTED_BASE_URLS and not allow_nonherenow_base_url:
+        raise ValueError(
+            "refusing to send an API key to a non-default base URL "
+            "(here.now or api.here.now); pass allow_nonherenow_base_url to override"
+        )
+    if scope_all and (account or folder):
+        raise ValueError("scope_all cannot be combined with account or folder")
+    if limit < 1 or limit > 100:
+        raise ValueError("limit must be between 1 and 100")
+
+    headers = {
+        "accept": "application/json",
+        "x-herenow-client": _normalize_client(client),
+        "authorization": f"Bearer {key}",
+    }
+    if account:
+        headers["x-herenow-account"] = account
+
+    sites: list[HostedSite] = []
+    next_cursor = cursor
+    scope: str | None = None
+    pages = 0
+    try:
+        with httpx.Client(
+            base_url=base,
+            timeout=httpx.Timeout(30.0, connect=15.0),
+            transport=transport,
+            follow_redirects=True,
+        ) as http:
+            while True:
+                params: dict[str, str | int] = {"limit": limit}
+                if scope_all:
+                    params["scope"] = "all"
+                if folder:
+                    params["folder"] = folder
+                if next_cursor:
+                    params["cursor"] = next_cursor
+                response = http.get("/api/v1/publishes", params=params, headers=headers)
+                if response.status_code >= 400:
+                    raise _error_from_response(response, "here.now list Sites failed")
+                try:
+                    payload = response.json()
+                except ValueError as exc:
+                    raise HereNowError(
+                        f"here.now returned non-JSON Site list: {response.text[:200]}",
+                        status=response.status_code,
+                    ) from exc
+                if not isinstance(payload, dict) or not isinstance(payload.get("publishes"), list):
+                    raise HereNowError("unexpected here.now Site list response")
+                for item in payload["publishes"]:
+                    if isinstance(item, dict):
+                        sites.append(_hosted_site_from_payload(item))
+                raw_scope = payload.get("scope")
+                if isinstance(raw_scope, str):
+                    scope = raw_scope
+                raw_next = payload.get("nextCursor")
+                next_cursor = raw_next if isinstance(raw_next, str) and raw_next else None
+                pages += 1
+                if not all_pages or not next_cursor or pages >= max_pages:
+                    break
+    except httpx.HTTPError as exc:
+        raise HereNowError(f"here.now request failed: {exc}", retryable=True) from exc
+
+    return HostedSiteList(
+        sites=sites,
+        next_cursor=next_cursor,
+        scope=scope if scope_all else None,
+        auth_mode="authenticated",
+        account=account,
+        base_url=base,
+    )
+
+
 def publish_site(
     site_dir: str | Path,
     *,
@@ -510,11 +711,14 @@ def publish_site(
 __all__ = [
     "DEFAULT_BASE_URL",
     "HereNowError",
+    "HostedSite",
+    "HostedSiteList",
     "PublishResult",
     "SiteFile",
     "collect_site_files",
     "credentials_path",
     "guess_content_type",
+    "list_sites",
     "publish_site",
     "resolve_api_key",
 ]
